@@ -1,0 +1,54 @@
+{
+  "id": "goe",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "goe.name",
+  "description": "goe.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device"],
+  "permissions": {
+    "network": ["lan"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "goe-charger",
+      "name": "goe.type.goe-charger",
+      "description": "goe.typeHelp.goe-charger",
+      "provides": ["charger@1", "charger.phases@1", "meter.power@1"],
+      "pollInterval": 2,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "goe.field.host",
+            "help": "goe.help.host",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "goe.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "goe.field.pollInterval",
+            "default": 2,
+            "min": 1,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ]
+}

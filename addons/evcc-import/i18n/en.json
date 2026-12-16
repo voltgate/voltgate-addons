@@ -1,0 +1,60 @@
+{
+  "name": "evcc import",
+  "description": "Imports history (quarter hours and days) and charging sessions from an evcc.db",
+  "nav": "evcc import",
+  "intro": "Imports history and charging sessions from evcc. First copy the database from your Raspberry Pi to this computer:",
+  "scpHint": "Replace “pi” with the user and address of the Pi. With Docker the file is in the container's data directory. evcc may keep running.",
+  "upload": {
+    "label": "Choose evcc.db",
+    "button": "Upload",
+    "running": "Uploading …",
+    "file": "File: {name} ({size} MB)",
+    "discard": "Discard file"
+  },
+  "mapping": {
+    "title": "Mapping",
+    "hint": "Suggested by name. Map evcc loadpoints and consumers to a consumer of the site; several PV systems are combined into “PV”.",
+    "source": "evcc",
+    "target": "voltgate",
+    "skip": "Do not import",
+    "slots": "{count} quarter hours",
+    "sessions": "{count} charging sessions",
+    "range": "{from} – {to}"
+  },
+  "target": {
+    "grid": "Grid",
+    "pv": "PV",
+    "battery": "Battery",
+    "home": "Home"
+  },
+  "preview": {
+    "button": "Preview",
+    "title": "Preview",
+    "range": "Period: {from} – {to}",
+    "empty": "Nothing is imported with this mapping.",
+    "series": "Series",
+    "slots": "Quarter hours",
+    "days": "Days",
+    "energy": "Energy [kWh]",
+    "sessions": "{count} charging sessions with {energy} kWh",
+    "note": "Existing values in voltgate are kept; duplicate rows are skipped."
+  },
+  "import": {
+    "button": "Import",
+    "running": "Importing: {done} of {total} rows"
+  },
+  "report": {
+    "title": "Report",
+    "quarters": "Quarter hours: {written} imported, {skipped} already present",
+    "days": "Days: {written} imported, {skipped} already present",
+    "sessions": "Charging sessions: {written} imported, {skipped} already present, {incomplete} without end skipped",
+    "finished": "Finished: {time}",
+    "history": "Open history"
+  },
+  "error": {
+    "notSqlite": "The file is not an SQLite database. Please upload the evcc.db.",
+    "oldSchema": "The evcc.db comes from an older evcc version with a different format. Please update evcc and copy the file again afterwards.",
+    "schema": "Unknown evcc.db schema, missing: {missing}. Supported is the format of evcc 0.321.",
+    "importFailed": "Import failed: {message}"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@voltgate/addon-evcc-import",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Import history and charging sessions from an evcc.db",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "fixture": "node test/fixtures/make-evcc-db.mjs",
+    "validate": "voltgate-addon validate dist"
+  },
+  "devDependencies": {
+    "lit": "^3.3.3"
+  }
+}

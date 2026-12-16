@@ -1,0 +1,184 @@
+// Tapo-Steckdose: Zustand und Leistung lesen, schalten (KLAP oder TPAP).
+// Übernommen aus evcc-addon-switches-tapo (src/server/tapo/client.ts); angepasst: Sitzung über
+// `openSession` (Protokollwahl), Zeit über die Core-Uhr, Geräteangaben für „Verbindung testen“
+import { errorMessage, isRecord, TapoTransportError } from "./errors.js";
+import { openSession } from "./protocol.js";
+import type { ProtocolName, SessionOptions, TapoSession } from "./session.js";
+
+export interface DeviceState {
+  on: boolean;
+  /** Leistung in W, null ohne Messung */
+  power: number | null;
+  hasMeter: boolean;
+}
+
+export interface DeviceInfo {
+  model: string;
+  name: string;
+  firmware: string;
+}
+
+/** Fehler des Geräts mit verständlicher Meldung für Gerätestatus und Log */
+export class DeviceError extends Error {
+  override name = "DeviceError";
+
+  constructor(
+    message: string,
+    readonly kind: TapoTransportError["kind"] | "device" = "device",
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
+
+/** Fehlercode in der Antwort der Tapo-Firmware */
+export class TapoStatusError extends Error {
+  override name = "TapoStatusError";
+
+  constructor(
+    readonly method: string,
+    readonly code: number,
+  ) {
+    super(`Tapo error ${code} in ${method}`);
+  }
+}
+
+export interface TapoClientOptions extends Omit<SessionOptions, "timeoutMs"> {
+  timeoutMs?: number;
+  /** Zuletzt erkanntes Protokoll (aus dem KV), wird zuerst versucht */
+  protocol?: ProtocolName;
+  /** Meldet ein (neu) erkanntes Protokoll */
+  onProtocol?: (protocol: ProtocolName) => void;
+}
+
+const TIMEOUT_MS = 5000;
+/** Sitzung abgelaufen bzw. Kommunikationsfehler: neu anmelden und einmal wiederholen */
+const SESSION_CODES = new Set([9999, 1003]);
+/** Gerät ohne Messung (P100): ältere Firmware -1001, neuere (z. B. 1.4.6) -1002 „unbekannte Methode“ */
+const NO_METER_CODES = new Set([-1001, -1002]);
+
+export class TapoClient {
+  private session: TapoSession | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private protocolName: ProtocolName | undefined;
+
+  constructor(private readonly opts: TapoClientOptions) {
+    this.protocolName = opts.protocol;
+  }
+
+  /** Protokoll der aktuellen bzw. letzten Sitzung */
+  get protocol(): ProtocolName | undefined {
+    return this.protocolName;
+  }
+
+  getState(): Promise<DeviceState> {
+    return this.run(async () => {
+      const info = await this.call("get_device_info");
+      if (typeof info.device_on !== "boolean") {
+        throw new DeviceError("get_device_info without device_on");
+      }
+      return { on: info.device_on, ...(await this.readPower()) };
+    });
+  }
+
+  setOn(on: boolean): Promise<void> {
+    return this.run(async () => {
+      await this.call("set_device_info", { device_on: on });
+    });
+  }
+
+  /** Modell, Name (in der App vergeben, Base64) und Firmware */
+  deviceInfo(): Promise<DeviceInfo> {
+    return this.run(async () => infoOf(await this.call("get_device_info")));
+  }
+
+  private async readPower(): Promise<Pick<DeviceState, "power" | "hasMeter">> {
+    try {
+      const usage = await this.call("get_energy_usage");
+      const milliwatt = typeof usage.current_power === "number" ? usage.current_power : 0;
+      return { power: milliwatt / 1000, hasMeter: true };
+    } catch (err) {
+      if (err instanceof TapoStatusError && NO_METER_CODES.has(err.code)) {
+        return { power: null, hasMeter: false };
+      }
+      throw err;
+    }
+  }
+
+  /** Anfrage mit einmaliger Wiederholung nach Neu-Anmeldung */
+  private async call(method: string, params?: unknown): Promise<Record<string, unknown>> {
+    try {
+      return await this.attempt(method, params);
+    } catch (err) {
+      if (!isSessionError(err)) throw err;
+      this.session = null;
+    }
+    return this.attempt(method, params);
+  }
+
+  private async attempt(method: string, params?: unknown): Promise<Record<string, unknown>> {
+    const session = await this.ensureSession();
+    const payload = { method, ...(params ? { params } : {}), requestTimeMils: this.opts.now() };
+    let response: Record<string, unknown>;
+    try {
+      response = await session.request(payload);
+    } catch (err) {
+      // Nach Netz- oder Protokollfehlern kann die Sequenz nicht mehr passen
+      this.session = null;
+      throw err;
+    }
+    return resultOf(method, response);
+  }
+
+  private async ensureSession(): Promise<TapoSession> {
+    if (this.session && !this.session.expired) return this.session;
+    this.session = null;
+    const options = { ...this.opts, timeoutMs: this.opts.timeoutMs ?? TIMEOUT_MS };
+    const session = await openSession(options, this.protocolName);
+    if (session.protocol !== this.protocolName) this.opts.onProtocol?.(session.protocol);
+    this.protocolName = session.protocol;
+    this.session = session;
+    return session;
+  }
+
+  /** Sequenznummern verlangen eine Anfrage nach der anderen; Fehler werden zu DeviceError */
+  private run<T>(task: () => Promise<T>): Promise<T> {
+    const wrapped = async () => {
+      try {
+        return await task();
+      } catch (err) {
+        throw toDeviceError(err);
+      }
+    };
+    const result = this.queue.then(wrapped, wrapped);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+}
+
+function infoOf(info: Record<string, unknown>): DeviceInfo {
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const name = Buffer.from(text(info.nickname), "base64").toString("utf8");
+  const firmware = text(info.fw_ver).split(" ")[0] ?? "";
+  return { model: text(info.model) || "Tapo", name, firmware };
+}
+
+function resultOf(method: string, response: Record<string, unknown>): Record<string, unknown> {
+  const code = typeof response.error_code === "number" ? response.error_code : 0;
+  if (code !== 0) throw new TapoStatusError(method, code);
+  return isRecord(response.result) ? response.result : {};
+}
+
+function isSessionError(err: unknown): boolean {
+  if (err instanceof TapoTransportError) return err.kind === "forbidden";
+  return err instanceof TapoStatusError && SESSION_CODES.has(err.code);
+}
+
+function toDeviceError(err: unknown): DeviceError {
+  if (err instanceof DeviceError) return err;
+  if (err instanceof TapoTransportError) {
+    const prefix = err.kind === "network" ? "Plug not reachable: " : "";
+    return new DeviceError(`${prefix}${err.message}`, err.kind, { cause: err });
+  }
+  return new DeviceError(errorMessage(err), "device", { cause: err });
+}

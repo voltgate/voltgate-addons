@@ -1,0 +1,27 @@
+{
+  "name": "Shelly",
+  "description": "Shelly-Schalter und -Zähler (Gen1 und Gen2+), gefunden per mDNS",
+  "type": {
+    "shelly": "Shelly-Schalter",
+    "shelly-meter": "Shelly-Zähler"
+  },
+  "field": {
+    "host": "Host",
+    "channel": "Kanal",
+    "password": "Passwort",
+    "user": "Benutzer (Gen1)",
+    "port": "Port",
+    "pollInterval": "Abfrageintervall",
+    "standbyPower": "Standby-Leistung"
+  },
+  "help": {
+    "password": "Nur nötig, wenn im Gerät die Anmeldung aktiviert ist (Gen2+: Benutzer admin)",
+    "user": "Nur für Gen1-Geräte; Gen2+ verwendet immer admin",
+    "standbyPower": "Leistung bis zu diesem Wert gilt als 0 W"
+  },
+  "test": {
+    "ok": "Shelly {model} erreicht, Gen {gen}, Firmware {fw}",
+    "auth": "Anmeldung abgelehnt: {error}",
+    "failed": "Shelly nicht erreichbar: {error}"
+  }
+}

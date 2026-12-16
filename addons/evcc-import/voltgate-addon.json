@@ -1,0 +1,28 @@
+{
+  "id": "evcc-import",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "evcc-import.name",
+  "description": "evcc-import.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta.15"
+  },
+  "categories": ["function", "view"],
+  "permissions": {
+    "history": "write",
+    "upload": {
+      "maxMb": 2048
+    }
+  },
+  "worker": "worker.mjs",
+  "views": [
+    {
+      "slot": "page",
+      "module": "views/import.js",
+      "element": "evcc-import-page",
+      "label": "evcc-import.nav",
+      "icon": "chart",
+      "order": 90
+    }
+  ]
+}

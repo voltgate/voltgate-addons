@@ -1,0 +1,12 @@
+{
+  "name": "@voltgate/addon-goe",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "go-eCharger wallbox via the local HTTP API v2 (current, phases, meter)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  }
+}

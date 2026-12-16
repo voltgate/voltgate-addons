@@ -1,0 +1,221 @@
+{
+  "id": "lg-ess",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "lg-ess.name",
+  "description": "lg-ess.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device"],
+  "permissions": {
+    "network": ["lan"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "lg-ess-home-8-10",
+      "name": "lg-ess.type.lg-ess-home-8-10",
+      "description": "lg-ess.typeHelp.ess",
+      "provides": ["meter.power@1", "battery@1", "battery.control@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "lg-ess.field.host",
+            "required": true
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "lg-ess.field.password",
+            "help": "lg-ess.help.password",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "minSoc",
+            "label": "lg-ess.field.minSoc",
+            "help": "lg-ess.help.minSoc",
+            "default": 20,
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "maxSoc",
+            "label": "lg-ess.field.maxSoc",
+            "help": "lg-ess.help.maxSoc",
+            "default": 95,
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "boolean",
+            "key": "insecureTls",
+            "label": "lg-ess.field.insecureTls",
+            "help": "lg-ess.help.insecureTls",
+            "default": true,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "lg-ess.field.port",
+            "default": 443,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "lg-ess.field.pollInterval",
+            "default": 5,
+            "min": 2,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "lg-ess-home-15",
+      "name": "lg-ess.type.lg-ess-home-15",
+      "description": "lg-ess.typeHelp.ess",
+      "provides": ["meter.power@1", "battery@1", "battery.control@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "lg-ess.field.host",
+            "required": true
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "lg-ess.field.password",
+            "help": "lg-ess.help.password",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "minSoc",
+            "label": "lg-ess.field.minSoc",
+            "help": "lg-ess.help.minSoc",
+            "default": 20,
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "maxSoc",
+            "label": "lg-ess.field.maxSoc",
+            "help": "lg-ess.help.maxSoc",
+            "default": 95,
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "boolean",
+            "key": "insecureTls",
+            "label": "lg-ess.field.insecureTls",
+            "help": "lg-ess.help.insecureTls",
+            "default": true,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "lg-ess.field.port",
+            "default": 443,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "lg-ess.field.pollInterval",
+            "default": 5,
+            "min": 2,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "lg-ess-grid",
+      "name": "lg-ess.type.lg-ess-grid",
+      "description": "lg-ess.typeHelp.grid",
+      "provides": ["meter.power@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "lg-ess.field.host",
+            "required": true
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "lg-ess.field.password",
+            "help": "lg-ess.help.password",
+            "required": true
+          },
+          {
+            "type": "boolean",
+            "key": "insecureTls",
+            "label": "lg-ess.field.insecureTls",
+            "help": "lg-ess.help.insecureTls",
+            "default": true,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "lg-ess.field.port",
+            "default": 443,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "lg-ess.field.pollInterval",
+            "default": 5,
+            "min": 2,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ],
+  "discovery": {
+    "mdns": ["_pmsctrl._tcp"]
+  }
+}

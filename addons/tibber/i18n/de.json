@@ -1,0 +1,45 @@
+{
+  "name": "Tibber",
+  "description": "Viertelstündliche Strompreise und Netzzähler Tibber Pulse (Cloud oder lokal)",
+  "type": {
+    "tibber-tariff": "Tibber-Tarif",
+    "tibber-pulse-cloud": "Tibber Pulse (Cloud)",
+    "tibber-pulse-local": "Tibber Pulse (lokal)"
+  },
+  "typeHelp": {
+    "tibber-tariff": "Preise für heute und – ab etwa 13 Uhr – für morgen, je Viertelstunde. Den Token gibt es unter developer.tibber.com.",
+    "tibber-pulse-cloud": "Netzleistung über die Tibber-Cloud (WebSocket). Einfach einzurichten, fällt aber mit Internet oder Tibber-Cloud aus.",
+    "tibber-pulse-local": "Empfohlen für Ausfallsicherheit: liest den Zähler direkt von der Pulse-Bridge im lokalen Netz. Webserver der Bridge freischalten: 1. Bridge ausstecken und im 3-s-Takt zweimal aus- und wieder einstecken, bis die LED grün leuchtet (AP-Modus). 2. Mit dem WLAN „Tibber Bridge“ verbinden; Passwort sind die neun Zeichen auf der Bridge (z. B. AD56-54BA). 3. http://10.133.70.1 öffnen (Benutzer admin, gleiches Passwort). 4. Unter Konfiguration „Webserver immer an“ aktivieren – oder in der Konsole (http://10.133.70.1/console/) „param_set 39 TRUE“ und danach „param_store“ eingeben (Parameter 39 = webserver_force_enable). 5. Bridge 10 s ausstecken; danach ist sie unter ihrer Adresse im Heimnetz erreichbar (z. B. http://tibber-bridge/)."
+  },
+  "field": {
+    "token": "Tibber-Token",
+    "homeId": "Home-ID",
+    "apiUrl": "API-Adresse",
+    "host": "Host der Bridge",
+    "password": "Passwort der Bridge",
+    "nodeId": "Knoten (node_id)",
+    "port": "Port",
+    "pollInterval": "Abfrageintervall"
+  },
+  "help": {
+    "token": "Persönlicher Zugangstoken von developer.tibber.com",
+    "homeId": "Nur bei mehreren Zuhausen nötig; leer = das erste passende",
+    "apiUrl": "Nur für Tests; leer = https://api.tibber.com/v1-beta/gql",
+    "host": "IP-Adresse oder Name der Bridge, z. B. tibber-bridge",
+    "password": "Die neun Zeichen auf der Bridge (z. B. AD56-54BA)"
+  },
+  "test": {
+    "prices": "Tibber erreicht: {today} Preise ({currency}), morgen noch nicht veröffentlicht",
+    "pricesTomorrow": "Tibber erreicht: {today} Preise ({currency}) für heute und morgen",
+    "pulse": "Tibber erreicht, Pulse im Zuhause {home}",
+    "bridge": "Bridge erreicht, Netz {power} W",
+    "auth": "Zugang abgelehnt: {error}",
+    "failed": "Fehler: {error}"
+  },
+  "card": {
+    "title": "Strompreis",
+    "now": "Jetzt {price} ct/kWh",
+    "today": "Heute",
+    "tomorrow": "Morgen"
+  }
+}

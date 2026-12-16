@@ -1,0 +1,32 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "addons/evcc-import"
+    },
+    {
+      "path": "addons/forecast-solar"
+    },
+    {
+      "path": "addons/goe"
+    },
+    {
+      "path": "addons/lg-ess"
+    },
+    {
+      "path": "addons/notify"
+    },
+    {
+      "path": "addons/shelly"
+    },
+    {
+      "path": "addons/tapo"
+    },
+    {
+      "path": "addons/tibber"
+    },
+    {
+      "path": "e2e"
+    }
+  ]
+}

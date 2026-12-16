@@ -1,0 +1,84 @@
+// Antwort von `POST /v1/user/essinfo/home`. Home 8/10: Beträge als Strings in W, das Vorzeichen
+// steht in `direction.*`. Home 15: ganze Zahlen in 100 W (`*_01kW`). Felder wie evcc `lgpcs` (MIT)
+import { EssError } from "./http.js";
+
+export type EssModel = "home-8-10" | "home-15";
+
+export interface EssReading {
+  /** PV-Leistung in W */
+  pv: number;
+  /** Netz in W, positiv = Bezug */
+  grid: number;
+  /** Batterie in W, positiv = Entladen */
+  battery: number;
+  /** Ladestand in % */
+  soc: number;
+}
+
+/** Ab diesem Build (Suffix von `pms_version`) nimmt das ESS `backup_soc` an */
+export const CONTROL_MIN_BUILD = 7430;
+
+type Section = Record<string, unknown>;
+
+const FIELDS: Record<EssModel, { pv: string; grid: string; battery: string; scale: number }> = {
+  "home-8-10": { pv: "pcs_pv_total_power", grid: "grid_power", battery: "batconv_power", scale: 1 },
+  "home-15": {
+    pv: "pv_total_power_01kW",
+    grid: "grid_power_01kW",
+    battery: "batt_conv_power_01kW",
+    scale: 100,
+  },
+};
+
+/** Erkennt das Modell an den Feldern (für den Netzzähler, der beide Modelle kennt) */
+export function detectModel(body: unknown): EssModel {
+  return FIELDS["home-15"].grid in sectionOf(body, "statistics") ? "home-15" : "home-8-10";
+}
+
+export function parseHome(model: EssModel, body: unknown): EssReading {
+  const statistics = sectionOf(body, "statistics");
+  const direction = sectionOf(body, "direction");
+  const fields = FIELDS[model];
+  if (!(fields.grid in statistics)) {
+    const other = model === "home-15" ? "Home 8/10" : "Home 15";
+    throw new EssError("model", `${fields.grid} missing (is it a ${other}?)`);
+  }
+  const value = (key: string) => numberOf(statistics, key) * fields.scale;
+  const selling = numberOf(direction, "is_grid_selling_") > 0;
+  const discharging = numberOf(direction, "is_battery_discharging_") > 0;
+  return {
+    pv: value(fields.pv),
+    grid: selling ? -value(fields.grid) : value(fields.grid),
+    battery: discharging ? value(fields.battery) : -value(fields.battery),
+    soc: numberOf(statistics, "bat_user_soc"),
+  };
+}
+
+/** Build-Nummer aus `pms_version` (die vier Ziffern nach dem letzten Punkt) */
+export function firmwareBuild(pmsVersion: string): number | null {
+  const match = /\.(\d{4})$/.exec(pmsVersion.trim());
+  return match ? Number(match[1]) : null;
+}
+
+/** `pms_version` aus `POST /v1/user/setting/systeminfo` */
+export function pmsVersionOf(body: unknown): string {
+  const version = sectionOf(body, "version").pms_version;
+  if (typeof version !== "string") throw new EssError("protocol", "pms_version missing");
+  return version;
+}
+
+function sectionOf(body: unknown, name: string): Section {
+  const section = (body as Section | null)?.[name];
+  if (typeof section !== "object" || section === null)
+    throw new EssError("protocol", `${name} missing in response`);
+  return section as Section;
+}
+
+/** Home 8/10 liefert Strings, Home 15 Zahlen */
+function numberOf(section: Section, key: string): number {
+  const raw = section[key];
+  const value = typeof raw === "string" ? Number(raw) : raw;
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new EssError("protocol", `${key} missing or not a number`);
+  return value;
+}

@@ -1,0 +1,77 @@
+{
+  "name": "Benachrichtigungen",
+  "description": "Meldet wichtige Ereignisse über ntfy, Telegram oder einen Webhook",
+  "type": {
+    "ntfy": "ntfy",
+    "telegram": "Telegram",
+    "webhook": "Webhook"
+  },
+  "typeHelp": {
+    "ntfy": "Push-Nachrichten über ntfy.sh oder einen eigenen ntfy-Server; die App ntfy abonniert das Thema",
+    "telegram": "Nachrichten über einen eigenen Telegram-Bot (@BotFather) an einen Chat",
+    "webhook": "Sendet JSON mit event, title, message und data an eine Adresse, z. B. für Home Assistant"
+  },
+  "group": {
+    "channel": "Kanal",
+    "events": "Ereignisse"
+  },
+  "field": {
+    "server": "Server",
+    "topic": "Thema",
+    "token": "Zugangstoken",
+    "botToken": "Bot-Token",
+    "chatId": "Chat-ID",
+    "apiUrl": "API-Adresse",
+    "url": "Adresse",
+    "method": "Methode",
+    "headers": "Header",
+    "language": "Sprache der Nachrichten",
+    "quietFrom": "Ruhezeit von",
+    "quietTo": "Ruhezeit bis"
+  },
+  "help": {
+    "server": "Adresse des ntfy-Servers",
+    "topic": "Name des Themas, das die App abonniert",
+    "token": "Nur für geschützte Themen",
+    "botToken": "Token von @BotFather",
+    "chatId": "ID des Chats oder der Gruppe (z. B. über @userinfobot)",
+    "apiUrl": "Nur für Tests; leer = https://api.telegram.org",
+    "url": "Wohin das JSON gesendet wird",
+    "headers": "Je Eintrag „Name: Wert“, z. B. „Authorization: Bearer …“",
+    "quiet": "Uhrzeit HH:MM; in der Ruhezeit werden Nachrichten verworfen. Leer = keine Ruhezeit"
+  },
+  "method": {
+    "POST": "POST",
+    "PUT": "PUT"
+  },
+  "language": {
+    "de": "Deutsch",
+    "en": "Englisch"
+  },
+  "toggle": {
+    "sessionStarted": "Ladevorgang/Lauf gestartet",
+    "sessionEnded": "Ladevorgang/Lauf beendet",
+    "deviceUnreachable": "Gerät nicht erreichbar",
+    "controlPaused": "Regelung pausiert",
+    "updateAvailable": "Update verfügbar",
+    "addonFailed": "Addon ausgefallen",
+    "planMissed": "Ladeplan verfehlt",
+    "otherEvents": "Weitere Ereignisse von Addons"
+  },
+  "title": {
+    "sessionStarted": "Gestartet",
+    "sessionEnded": "Beendet",
+    "deviceUnreachable": "Gerät nicht erreichbar",
+    "controlPaused": "Regelung pausiert",
+    "updateAvailable": "Update verfügbar",
+    "addonFailed": "Addon ausgefallen",
+    "planMissed": "Ladeplan verfehlt",
+    "otherEvents": "voltgate"
+  },
+  "test": {
+    "title": "voltgate",
+    "message": "Testnachricht von voltgate – der Kanal funktioniert.",
+    "sent": "Testnachricht gesendet",
+    "failed": "Fehler: {error}"
+  }
+}

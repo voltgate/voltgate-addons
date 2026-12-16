@@ -1,0 +1,35 @@
+{
+  "name": "LG ESS",
+  "description": "LG ESS Home 8/10 und Home 15: PV, Batterie und Netz über die lokale Schnittstelle",
+  "type": {
+    "lg-ess-home-8-10": "LG ESS Home 8/10 (PV und Batterie)",
+    "lg-ess-home-15": "LG ESS Home 15 (PV und Batterie)",
+    "lg-ess-grid": "LG ESS Netzzähler"
+  },
+  "typeHelp": {
+    "ess": "Liefert PV-Leistung und Batterie. Den Netzbezug des ESS als eigenes Gerät „LG ESS Netzzähler“ anlegen; beide teilen sich die Anmeldung.",
+    "grid": "Netzleistung, wie sie das ESS misst (Modell wird erkannt). Teilt sich die Anmeldung mit dem Gerät für PV und Batterie."
+  },
+  "field": {
+    "host": "Host",
+    "password": "Passwort",
+    "insecureTls": "Selbstsigniertes Zertifikat akzeptieren",
+    "port": "Port",
+    "pollInterval": "Abfrageintervall",
+    "minSoc": "Mindest-Ladestand (normal)",
+    "maxSoc": "Ziel-Ladestand (laden)"
+  },
+  "help": {
+    "password": "Meist die MAC-Adresse des ESS in Kleinbuchstaben ohne Doppelpunkte (Typenschild oder Router)",
+    "insecureTls": "Das ESS verwendet ein selbstsigniertes Zertifikat; die Prüfung gilt nur für dieses Gerät als ausgeschaltet",
+    "minSoc": "Reserve, die der Speicher im Modus „normal“ hält",
+    "maxSoc": "Ladestand, bis zu dem der Speicher im Modus „laden“ aus dem Netz lädt"
+  },
+  "test": {
+    "ok": "LG ESS erreicht, Firmware {firmware}, Batterie steuerbar",
+    "okNoControl": "LG ESS erreicht, Firmware {firmware}, Batterie nicht steuerbar (ab Build 7430)",
+    "auth": "Anmeldung abgelehnt: {error}",
+    "model": "Antwort passt nicht zum Modell: {error}",
+    "failed": "LG ESS nicht erreichbar: {error}"
+  }
+}

@@ -1,0 +1,170 @@
+// HTTPS-Fake eines LG ESS (Home 8/10 bzw. Home 15) mit selbstsigniertem Zertifikat für Tests
+// und E2E: Anmeldung mit `auth_key`, 405 nach Ablauf der Sitzung, `essinfo/home`, `systeminfo`
+// und `setting/batt` (`backup_soc`)
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createServer } from "node:https";
+import type { AddressInfo } from "node:net";
+
+export type FakeEssModel = "home-8-10" | "home-15";
+
+export interface FakeEssOptions {
+  model: FakeEssModel;
+  password?: string;
+  pmsVersion?: string;
+}
+
+export interface FakeEssState {
+  /** PV in W */
+  pv: number;
+  /** Hausverbrauch in W */
+  load: number;
+  /** Batterie in W, positiv = Entladen */
+  battery: number;
+  soc: number;
+  /** Alle gesetzten `backup_soc` in Reihenfolge */
+  backupSoc: number[];
+  logins: number;
+  /** `METHODE pfad` jeder Anfrage */
+  requests: string[];
+}
+
+export interface FakeEss {
+  host: string;
+  port: number;
+  password: string;
+  state: FakeEssState;
+  /** Netz in W (positiv = Bezug) = Verbrauch − PV − Batterie */
+  grid(): number;
+  /** Macht den aktuellen `auth_key` ungültig (nächste Anfrage → 405) */
+  expireSession(): void;
+  close(): Promise<void>;
+}
+
+type Json = Record<string, unknown>;
+
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+
+export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
+  const password = options.password ?? "aabbccddeeff";
+  const state: FakeEssState = {
+    ...{ pv: 4000, load: 1500, battery: -1000, soc: 55 },
+    ...{ backupSoc: [], logins: 0, requests: [] },
+  };
+  const ess = new Ess(options, password, state);
+  const tls = { key: fixture("self-signed.key"), cert: fixture("self-signed.crt") };
+  const server = createServer(tls, (req, res) => void handle(ess, req, res));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    ...{ host: "127.0.0.1", port, password, state },
+    grid: () => ess.grid(),
+    expireSession: () => (ess.authKey = null),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+class Ess {
+  authKey: string | null = null;
+
+  constructor(
+    readonly options: FakeEssOptions,
+    readonly password: string,
+    readonly state: FakeEssState,
+  ) {}
+
+  grid(): number {
+    return this.state.load - this.state.pv - this.state.battery;
+  }
+
+  answer(method: string, path: string, body: Json): [number, Json] {
+    if (method === "PUT" && path === "/v1/user/setting/login") return this.login(body);
+    if (!this.authKey || body.auth_key !== this.authKey) return [405, {}];
+    if (method === "POST" && path === "/v1/user/essinfo/home") return [200, this.home()];
+    if (method === "POST" && path === "/v1/user/setting/systeminfo") return [200, this.info()];
+    if (method === "PUT" && path === "/v1/user/setting/batt") return this.batt(body);
+    return [404, { error: "not found" }];
+  }
+
+  private login(body: Json): [number, Json] {
+    this.state.logins++;
+    if (body.password !== this.password) return [200, { status: "password mismatched" }];
+    this.authKey = randomBytes(8).toString("hex");
+    return [200, { status: "success", auth_key: this.authKey }];
+  }
+
+  private batt(body: Json): [number, Json] {
+    if (body.backupmode !== "on" || body.autocharge !== "1") return [400, { status: "fail" }];
+    this.state.backupSoc.push(Number(body.backup_soc));
+    return [200, { status: "success" }];
+  }
+
+  private info(): Json {
+    const pms_version = this.options.pmsVersion ?? "10.10.7480";
+    return { version: { pms_version, pcs_version: "1.0", bms_version: "1.0" } };
+  }
+
+  private home(): Json {
+    const { pv, battery, soc } = this.state;
+    const grid = this.grid();
+    const flags = { selling: grid < 0, discharging: battery > 0, charging: battery < 0 };
+    return this.options.model === "home-15"
+      ? home15(pv, grid, battery, soc, flags)
+      : home810(pv, grid, battery, soc, flags);
+  }
+}
+
+interface Flags {
+  selling: boolean;
+  discharging: boolean;
+  charging: boolean;
+}
+
+/** Home 8/10: Beträge als Strings in W, Richtung als "0"/"1" */
+function home810(pv: number, grid: number, battery: number, soc: number, flags: Flags): Json {
+  const text = (value: number) => String(Math.abs(value));
+  const flag = (value: boolean) => (value ? "1" : "0");
+  return {
+    statistics: {
+      ...{ pcs_pv_total_power: text(pv), grid_power: text(grid), batconv_power: text(battery) },
+      ...{ bat_user_soc: String(soc), load_power: "0", bat_use: "1", bat_status: "1" },
+    },
+    direction: {
+      is_grid_selling_: flag(flags.selling),
+      is_grid_buying_: flag(!flags.selling && grid !== 0),
+      is_battery_discharging_: flag(flags.discharging),
+      is_battery_charging_: flag(flags.charging),
+    },
+  };
+}
+
+/** Home 15: ganze Zahlen in 100 W */
+function home15(pv: number, grid: number, battery: number, soc: number, flags: Flags): Json {
+  const tenth = (value: number) => Math.round(Math.abs(value) / 100);
+  return {
+    statistics: {
+      ...{ pv_total_power_01kW: tenth(pv), grid_power_01kW: tenth(grid) },
+      ...{ batt_conv_power_01kW: tenth(battery), bat_user_soc: soc },
+    },
+    direction: {
+      is_grid_selling_: flags.selling ? 1 : 0,
+      is_battery_discharging_: flags.discharging ? 1 : 0,
+    },
+  };
+}
+
+async function handle(ess: Ess, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const path = req.url ?? "/";
+  ess.state.requests.push(`${req.method} ${path}`);
+  const body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString()) as Json) : {};
+  const [status, answer] = ess.answer(req.method ?? "GET", path, body);
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(answer));
+}

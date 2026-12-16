@@ -1,0 +1,24 @@
+{
+  "name": "go-e Charger",
+  "description": "Wallbox go-eCharger (Gemini, HOMEfix, HOME+) über die lokale HTTP-API v2",
+  "type": {
+    "goe-charger": "go-eCharger"
+  },
+  "typeHelp": {
+    "goe-charger": "Vorher in der go-e-App unter Internet → Erweiterte Einstellungen „HTTP API v2“ aktivieren."
+  },
+  "field": {
+    "host": "Host",
+    "port": "Port",
+    "pollInterval": "Abfrageintervall"
+  },
+  "help": {
+    "host": "IP-Adresse oder Name der Wallbox im lokalen Netz"
+  },
+  "test": {
+    "ok": "go-e {model} erreicht, Seriennummer {serial}, Firmware {fw}, mit Phasenumschaltung",
+    "okFixedPhases": "go-e {model} erreicht, Seriennummer {serial}, Firmware {fw}, ohne Phasenumschaltung",
+    "apiOff": "HTTP-API v2 nicht erreichbar – in der go-e-App aktivieren ({error})",
+    "failed": "go-e nicht erreichbar: {error}"
+  }
+}

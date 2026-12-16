@@ -1,0 +1,26 @@
+{
+  "name": "Tapo",
+  "description": "TP-Link-Tapo-Steckdosen (P100, P110, P115) über KLAP oder TPAP, Protokoll wird erkannt",
+  "type": {
+    "tapo-plug": "Tapo-Steckdose"
+  },
+  "field": {
+    "host": "Host",
+    "email": "E-Mail des Tapo-Kontos",
+    "password": "Passwort des Tapo-Kontos",
+    "port": "Port",
+    "pollInterval": "Abfrageintervall"
+  },
+  "help": {
+    "email": "Nur für KLAP; Geräte mit TPAP prüfen nur das Passwort"
+  },
+  "test": {
+    "ok": "Tapo {model} erreicht, Protokoll {protocol}, Firmware {firmware}",
+    "auth": "Anmeldung abgelehnt: {error}",
+    "failed": "Tapo nicht erreichbar: {error}"
+  },
+  "detail": {
+    "protocol": "Protokoll: {protocol}",
+    "unknown": "noch nicht erkannt"
+  }
+}

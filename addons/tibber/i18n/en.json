@@ -1,0 +1,45 @@
+{
+  "name": "Tibber",
+  "description": "Quarter-hourly electricity prices and the Tibber Pulse grid meter (cloud or local)",
+  "type": {
+    "tibber-tariff": "Tibber tariff",
+    "tibber-pulse-cloud": "Tibber Pulse (cloud)",
+    "tibber-pulse-local": "Tibber Pulse (local)"
+  },
+  "typeHelp": {
+    "tibber-tariff": "Prices for today and – from about 1 pm – for tomorrow, per quarter hour. Get the token at developer.tibber.com.",
+    "tibber-pulse-cloud": "Grid power via the Tibber cloud (WebSocket). Easy to set up, but fails with the internet or the Tibber cloud.",
+    "tibber-pulse-local": "Recommended for reliability: reads the meter directly from the Pulse bridge in your network. Unlock the bridge web server: 1. Unplug and replug the bridge twice at 3 s intervals until the LED is green (AP mode). 2. Join the Wi-Fi “Tibber Bridge”; the password is the nine characters printed on the bridge (e.g. AD56-54BA). 3. Open http://10.133.70.1 (user admin, same password). 4. Under Configuration enable “Web server always on” – or in the console (http://10.133.70.1/console/) enter “param_set 39 TRUE” followed by “param_store” (parameter 39 = webserver_force_enable). 5. Unplug the bridge for 10 s; afterwards it is reachable at its address in your home network (e.g. http://tibber-bridge/)."
+  },
+  "field": {
+    "token": "Tibber token",
+    "homeId": "Home ID",
+    "apiUrl": "API address",
+    "host": "Bridge host",
+    "password": "Bridge password",
+    "nodeId": "Node (node_id)",
+    "port": "Port",
+    "pollInterval": "Poll interval"
+  },
+  "help": {
+    "token": "Personal access token from developer.tibber.com",
+    "homeId": "Only needed with several homes; empty = the first matching one",
+    "apiUrl": "For tests only; empty = https://api.tibber.com/v1-beta/gql",
+    "host": "IP address or name of the bridge, e.g. tibber-bridge",
+    "password": "The nine characters printed on the bridge (e.g. AD56-54BA)"
+  },
+  "test": {
+    "prices": "Tibber reached: {today} prices ({currency}), tomorrow not published yet",
+    "pricesTomorrow": "Tibber reached: {today} prices ({currency}) for today and tomorrow",
+    "pulse": "Tibber reached, Pulse in home {home}",
+    "bridge": "Bridge reached, grid {power} W",
+    "auth": "Access denied: {error}",
+    "failed": "Error: {error}"
+  },
+  "card": {
+    "title": "Electricity price",
+    "now": "Now {price} ct/kWh",
+    "today": "Today",
+    "tomorrow": "Tomorrow"
+  }
+}

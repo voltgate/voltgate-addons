@@ -1,0 +1,72 @@
+{
+  "id": "tapo",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "tapo.name",
+  "description": "tapo.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device", "view"],
+  "permissions": {
+    "network": ["lan"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "tapo-plug",
+      "name": "tapo.type.tapo-plug",
+      "provides": ["switch@1", "meter.power@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "tapo.field.host",
+            "required": true
+          },
+          {
+            "type": "string",
+            "key": "email",
+            "label": "tapo.field.email",
+            "help": "tapo.help.email",
+            "required": true
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "tapo.field.password",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "tapo.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "tapo.field.pollInterval",
+            "default": 5,
+            "min": 1,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "device.detail",
+      "module": "views/detail.js",
+      "element": "tapo-device-detail"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+// Das Addon als Ganzes über den öffentlichen Worker-Harness: Manifest, Config-Prüfung, Datenpunkte
+import { createWorkerHarness, waitFor, type WorkerHarness } from "@voltgate/sdk/testing";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { startFakeGoe, type FakeGoe } from "./fake-goe.js";
+
+const ADDON = resolve(import.meta.dirname, "..");
+let harness: WorkerHarness | undefined;
+let fake: FakeGoe | undefined;
+
+afterEach(async () => {
+  await harness?.stop();
+  await fake?.close();
+  harness = fake = undefined;
+});
+
+describe("go-e im Worker-Harness", () => {
+  it("meldet Ladestatus und Leistung und schaltet über charger@1", async () => {
+    fake = await startFakeGoe();
+    fake.plugIn();
+    harness = await createWorkerHarness(ADDON);
+    const charger = await harness.device("goe-charger", { host: fake.host, port: fake.port });
+    await waitFor(() => charger.values("charger@1").status);
+    expect(charger.status).toEqual({ state: "ok", message: null });
+    expect(charger.values("charger.phases@1")).toMatchObject({ phases: 3 });
+    await charger.command("charger@1", "setCurrent", { current: 10 });
+    await charger.command("charger@1", "enable", { enabled: true });
+    await waitFor(() => fake?.state.frc === 2 && fake.state.amp === 10);
+    expect(harness.problems).toEqual([]);
+  });
+
+  it("prüft die Config wie der Core", async () => {
+    harness = await createWorkerHarness(ADDON);
+    await expect(harness.device("goe-charger", {})).rejects.toMatchObject({
+      code: "settings-invalid",
+      details: { errors: { host: { code: "required" } } },
+    });
+  });
+});

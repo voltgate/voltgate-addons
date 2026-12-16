@@ -1,0 +1,213 @@
+import {
+  createTestDeviceContext,
+  createTestLogger,
+  FakeClock,
+  flushPromises,
+} from "@voltgate/sdk/testing";
+import type { DatapointEntry } from "@voltgate/sdk/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import { estimateUrl, parseEstimate, type RateLimit } from "../src/api.js";
+import { forecastOf } from "../src/card-model.js";
+import { planeDevice, type PlaneConfig } from "../src/plane.js";
+import { DEFAULT_SPACING_MS, RequestScheduler } from "../src/scheduler.js";
+import { startFakeForecastSolar, type FakeForecastSolar } from "./fake-forecast-solar.js";
+
+const H = 3_600_000;
+const NOW = Date.parse("2026-01-10T10:30:00+01:00");
+const LOCATION = { lat: 52.52, lon: 13.405, timezone: "Europe/Berlin" };
+const PERIODS = {
+  "2026-01-10 11:00:00": 1000,
+  "2026-01-10 12:00:00": 2000,
+  "2026-01-11 12:00:00": 3000,
+  "2026-01-12 12:00:00": 999,
+};
+const LIMIT: RateLimit = { period: 3600, limit: 12, remaining: 10, retryAt: null };
+
+const fakes: FakeForecastSolar[] = [];
+const cleanups: (() => void)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  for (const fake of fakes.splice(0)) await fake.close();
+});
+
+/** Wartet (echte Zeit), bis die Bedingung gilt */
+async function until(condition: () => boolean, ms = 3000) {
+  const end = performance.now() + ms;
+  while (!condition()) {
+    if (performance.now() > end) throw new Error("timeout");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+function scheduler(clock: FakeClock) {
+  const instance = new RequestScheduler(clock, createTestLogger().logger);
+  cleanups.push(() => instance.stop());
+  return instance;
+}
+
+/** Zeitpunkte aller Abfragen von `planes` Flächen über `hours` Stunden */
+async function requestTimes(planes: number, hours: number, limit = LIMIT) {
+  const clock = new FakeClock(NOW);
+  const s = scheduler(clock);
+  const times: { plane: number; ts: number }[] = [];
+  for (let plane = 0; plane < planes; plane++) {
+    s.add(`p${plane}`, async () => (times.push({ plane, ts: clock.now() }), limit));
+  }
+  await flushPromises();
+  await clock.advanceAsync(hours * H);
+  return times;
+}
+
+function maxPerHour(times: { ts: number }[]): number {
+  return Math.max(...times.map((t) => times.filter((o) => o.ts >= t.ts && o.ts < t.ts + H).length));
+}
+
+async function plane(config: Partial<PlaneConfig>, location = LOCATION) {
+  const fake = await startFakeForecastSolar({ periods: PERIODS });
+  fakes.push(fake);
+  const clock = new FakeClock(NOW);
+  const ctx = createTestDeviceContext({ id: "sued", clock, location });
+  const s = scheduler(clock);
+  const handle = planeDevice(ctx, { kwp: 5, apiUrl: fake.url, ...config }, () => s);
+  cleanups.push(() => void handle.stop?.());
+  return { fake, ctx, clock, handle };
+}
+
+describe("Forecast.Solar: URL und Parser", () => {
+  it("baut die URL ohne und mit Key", () => {
+    const params = { lat: 52.520008, lon: 13.404954, declination: 30, azimuth: -90, kwp: 9.6 };
+    expect(estimateUrl(params)).toBe("https://api.forecast.solar/estimate/52.52/13.405/30/-90/9.6");
+    expect(estimateUrl({ ...params, apiKey: "abc" }, "http://fake/")).toBe(
+      "http://fake/abc/estimate/52.52/13.405/30/-90/9.6",
+    );
+  });
+
+  it("legt watt_hours_period auf Stundenslots für heute und morgen (Ortszeit)", () => {
+    const body = {
+      result: { watt_hours_period: PERIODS },
+      message: { info: { timezone: "Europe/Berlin" } },
+    };
+    const { slots } = parseEstimate(body, NOW, "UTC");
+    expect(slots).toHaveLength(48);
+    expect(slots[0]?.start).toBe(Date.parse("2026-01-10T00:00:00+01:00"));
+    const nonZero = slots.filter((slot) => slot.power > 0);
+    expect(nonZero).toEqual([
+      {
+        start: Date.parse("2026-01-10T10:00:00+01:00"),
+        end: Date.parse("2026-01-10T11:00:00+01:00"),
+        power: 1000,
+      },
+      {
+        start: Date.parse("2026-01-10T11:00:00+01:00"),
+        end: Date.parse("2026-01-10T12:00:00+01:00"),
+        power: 2000,
+      },
+      {
+        start: Date.parse("2026-01-11T11:00:00+01:00"),
+        end: Date.parse("2026-01-11T12:00:00+01:00"),
+        power: 3000,
+      },
+    ]);
+  });
+
+  it("lehnt eine Antwort ohne Ergebnis ab", () => {
+    expect(() => parseEstimate({ message: { text: "x" } }, NOW, "UTC")).toThrow(/no result/);
+  });
+});
+
+describe("Forecast.Solar: Verteilung der Abfragen", () => {
+  it("fragt 3 Flächen stündlich ab, höchstens 10 pro Stunde", async () => {
+    const times = await requestTimes(3, 3);
+    expect(maxPerHour(times)).toBeLessThanOrEqual(10);
+    for (const p of [0, 1, 2])
+      expect(times.filter((t) => t.plane === p).length).toBeGreaterThanOrEqual(3);
+    const gaps = times.slice(1).map((t, i) => t.ts - (times[i]?.ts ?? 0));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(DEFAULT_SPACING_MS);
+  });
+
+  it("bleibt auch bei 12 Flächen bei höchstens 10 pro Stunde", async () => {
+    const times = await requestTimes(12, 3);
+    expect(maxPerHour(times)).toBeLessThanOrEqual(10);
+    expect(new Set(times.map((t) => t.plane)).size).toBe(12);
+  });
+
+  it("ruht bei erschöpftem Limit einen Zeitraum lang", async () => {
+    const times = await requestTimes(3, 0.98, { ...LIMIT, remaining: 0 });
+    expect(times).toHaveLength(1);
+    expect(await requestTimes(3, 1.02, { ...LIMIT, remaining: 0 })).toHaveLength(2);
+  });
+
+  it("nutzt ein höheres Limit (mit Key) für kürzere Abstände", async () => {
+    const times = await requestTimes(12, 1, { ...LIMIT, limit: 62 });
+    expect(times.length).toBeGreaterThan(10);
+  });
+});
+
+describe("Forecast.Solar: Dachfläche", () => {
+  it("meldet Slots und Rest für heute, Standort aus den System-Settings", async () => {
+    const { fake, ctx, handle } = await plane({ declination: 35, azimuth: 10 });
+    await handle.start?.();
+    await until(() => ctx.published.length > 0);
+    expect(fake.state.requests).toEqual(["/estimate/52.52/13.405/35/10/5"]);
+    const values = ctx.latest("forecast.pv@1");
+    expect(values.remainingToday).toBe(2500);
+    expect((values.slots as unknown[]).length).toBe(48);
+    expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
+  });
+
+  it("nimmt lat/lon aus der Config und meldet ohne Standort einen Fehler", async () => {
+    const own = await plane({ lat: 48.1, lon: 11.6 });
+    await own.handle.start?.();
+    await until(() => own.fake.state.requests.length > 0);
+    expect(own.fake.state.requests[0]).toBe("/estimate/48.1/11.6/30/0/5");
+    const none = await plane({}, { lat: null, lon: null, timezone: "Europe/Berlin" } as never);
+    await none.handle.start?.();
+    await until(() => none.ctx.statuses.length > 0);
+    expect(none.ctx.statuses[0]?.message).toMatch(/No location/);
+    expect(none.fake.state.requests).toEqual([]);
+  });
+
+  it("meldet HTTP 429 als Fehler und pausiert bis retry-at", async () => {
+    const { fake, ctx, clock, handle } = await plane({});
+    fake.state.remaining = 0;
+    await handle.start?.();
+    await until(() => ctx.statuses.length > 0);
+    expect(ctx.statuses[0]?.message).toMatch(/Rate limit/);
+    fake.state.remaining = 12;
+    await clock.advanceAsync(Date.parse(fake.state.retryAt) - NOW - 60_000);
+    expect(fake.state.requests).toHaveLength(1);
+    await clock.advanceAsync(2 * 60_000);
+    await until(() => fake.state.requests.length === 2);
+  });
+
+  it("Testnachricht nennt Ort und Rest für heute", async () => {
+    const { handle } = await plane({});
+    const result = await handle.test?.();
+    expect(result).toEqual({
+      ok: true,
+      message: { key: "forecast-solar.test.ok", params: { remaining: "2.5", place: "Berlin" } },
+    });
+  });
+});
+
+describe("Forecast.Solar: Summe über die Flächen (Karte)", () => {
+  it("summiert die Slots und den Rest aller Flächen", () => {
+    const entry = (device: string, key: string, value: unknown) =>
+      ({
+        device,
+        capability: "forecast.pv@1",
+        key,
+        value,
+        ts: 0,
+        quality: "good",
+      }) as DatapointEntry;
+    const forecast = forecastOf([
+      entry("sued", "slots", [{ start: 0, end: H, power: 1000 }]),
+      entry("sued", "remainingToday", 3000),
+      entry("west", "slots", [{ start: 0, end: H, power: 400 }]),
+      entry("west", "remainingToday", 1000),
+    ]);
+    expect(forecast).toEqual({ slots: [{ start: 0, end: H, value: 1400 }], remainingToday: 4000 });
+  });
+});

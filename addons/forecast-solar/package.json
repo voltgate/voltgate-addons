@@ -1,0 +1,15 @@
+{
+  "name": "@voltgate/addon-forecast-solar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Forecast.Solar: PV forecast per roof plane (forecast.pv@1) and a dashboard card",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  },
+  "devDependencies": {
+    "lit": "^3.3.3"
+  }
+}

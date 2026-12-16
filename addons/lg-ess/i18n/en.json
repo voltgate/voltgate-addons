@@ -1,0 +1,35 @@
+{
+  "name": "LG ESS",
+  "description": "LG ESS Home 8/10 and Home 15: PV, battery and grid via the local interface",
+  "type": {
+    "lg-ess-home-8-10": "LG ESS Home 8/10 (PV and battery)",
+    "lg-ess-home-15": "LG ESS Home 15 (PV and battery)",
+    "lg-ess-grid": "LG ESS grid meter"
+  },
+  "typeHelp": {
+    "ess": "Provides PV power and the battery. Add the grid power of the ESS as its own device “LG ESS grid meter”; both share the login.",
+    "grid": "Grid power as measured by the ESS (model is detected). Shares the login with the PV and battery device."
+  },
+  "field": {
+    "host": "Host",
+    "password": "Password",
+    "insecureTls": "Accept self-signed certificate",
+    "port": "Port",
+    "pollInterval": "Poll interval",
+    "minSoc": "Minimum state of charge (normal)",
+    "maxSoc": "Target state of charge (charge)"
+  },
+  "help": {
+    "password": "Usually the MAC address of the ESS in lower case without colons (type plate or router)",
+    "insecureTls": "The ESS uses a self-signed certificate; verification is turned off for this device only",
+    "minSoc": "Reserve the battery keeps in mode “normal”",
+    "maxSoc": "State of charge the battery charges to from the grid in mode “charge”"
+  },
+  "test": {
+    "ok": "LG ESS reached, firmware {firmware}, battery controllable",
+    "okNoControl": "LG ESS reached, firmware {firmware}, battery not controllable (needs build 7430)",
+    "auth": "Login rejected: {error}",
+    "model": "Response does not match the model: {error}",
+    "failed": "LG ESS not reachable: {error}"
+  }
+}

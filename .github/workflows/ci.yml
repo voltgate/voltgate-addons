@@ -1,0 +1,23 @@
+# Lint (samt `voltgate-addon validate` je Addon), Tests und E2E bei Push und Pull Request
+# (aktiv, sobald das Repo auf GitHub liegt: Plan 3)
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e

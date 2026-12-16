@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "rootDir": ".",
+    "outDir": "../../node_modules/.tsbuild/addon-evcc-import",
+    "types": ["node"]
+  },
+  "include": ["src", "test"]
+}

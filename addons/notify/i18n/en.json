@@ -1,0 +1,77 @@
+{
+  "name": "Notifications",
+  "description": "Reports important events via ntfy, Telegram or a webhook",
+  "type": {
+    "ntfy": "ntfy",
+    "telegram": "Telegram",
+    "webhook": "Webhook"
+  },
+  "typeHelp": {
+    "ntfy": "Push messages via ntfy.sh or your own ntfy server; the ntfy app subscribes to the topic",
+    "telegram": "Messages from your own Telegram bot (@BotFather) to a chat",
+    "webhook": "Sends JSON with event, title, message and data to an address, e.g. for Home Assistant"
+  },
+  "group": {
+    "channel": "Channel",
+    "events": "Events"
+  },
+  "field": {
+    "server": "Server",
+    "topic": "Topic",
+    "token": "Access token",
+    "botToken": "Bot token",
+    "chatId": "Chat ID",
+    "apiUrl": "API address",
+    "url": "Address",
+    "method": "Method",
+    "headers": "Headers",
+    "language": "Message language",
+    "quietFrom": "Quiet hours from",
+    "quietTo": "Quiet hours until"
+  },
+  "help": {
+    "server": "Address of the ntfy server",
+    "topic": "Name of the topic the app subscribes to",
+    "token": "Only for protected topics",
+    "botToken": "Token from @BotFather",
+    "chatId": "ID of the chat or group (e.g. via @userinfobot)",
+    "apiUrl": "For tests only; empty = https://api.telegram.org",
+    "url": "Where the JSON is sent",
+    "headers": "One “Name: value” per entry, e.g. “Authorization: Bearer …”",
+    "quiet": "Time HH:MM; messages during quiet hours are dropped. Empty = no quiet hours"
+  },
+  "method": {
+    "POST": "POST",
+    "PUT": "PUT"
+  },
+  "language": {
+    "de": "German",
+    "en": "English"
+  },
+  "toggle": {
+    "sessionStarted": "Charging/run started",
+    "sessionEnded": "Charging/run ended",
+    "deviceUnreachable": "Device unreachable",
+    "controlPaused": "Control paused",
+    "updateAvailable": "Update available",
+    "addonFailed": "Addon failed",
+    "planMissed": "Charging plan missed",
+    "otherEvents": "Other addon events"
+  },
+  "title": {
+    "sessionStarted": "Started",
+    "sessionEnded": "Ended",
+    "deviceUnreachable": "Device unreachable",
+    "controlPaused": "Control paused",
+    "updateAvailable": "Update available",
+    "addonFailed": "Addon failed",
+    "planMissed": "Charging plan missed",
+    "otherEvents": "voltgate"
+  },
+  "test": {
+    "title": "voltgate",
+    "message": "Test message from voltgate – the channel works.",
+    "sent": "Test message sent",
+    "failed": "Error: {error}"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@voltgate/addon-notify",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Notifications via ntfy, Telegram or webhook for core and addon events",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  }
+}

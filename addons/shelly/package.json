@@ -1,0 +1,12 @@
+{
+  "name": "@voltgate/addon-shelly",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shelly switches and meters (Gen1 REST, Gen2+ RPC with digest auth), mDNS discovery",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  }
+}

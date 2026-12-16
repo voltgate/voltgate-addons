@@ -1,0 +1,45 @@
+# voltgate-addons
+
+Offizielle Hersteller- und Dienst-Addons für voltgate (Core-Repo `../voltgate`, Katalog `../voltgate-catalog`).
+Jedes Addon hat eigene Version, Tag `<id>-v<version>` und `addons/<id>/RELEASES.md`. Hintergrund:
+Entscheidungen 16 und 25 im Plan `../voltgate/docs/plans/2026-12-13-voltgate-core-addon-plattform-marketplace.md`.
+Addon-Entwicklung: `../voltgate/docs/addon-development.md`.
+
+## Befehle
+
+- `npm install` – Abhängigkeiten; `@voltgate/sdk`, `@voltgate/cli`, `@voltgate/ui` als Tarballs aus `vendor/` (bis Plan 3, danach npm)
+- `npm run sdk:pack` – `scripts/sdk-pack.mjs [--core ../voltgate]`: packt SDK, CLI und UI mit `../voltgate/scripts/pack-packages.mjs --only sdk,cli,ui` nach `vendor/`, setzt die `file:`-Angaben und führt `npm install` aus (vorher `npm run build` in `../voltgate`; `package-lock.json` mit committen)
+- `npm run build` – jedes Addon nach `addons/<id>/dist` (`voltgate-addon build`)
+- `npm test` – Vitest, Projekte `addons` (Node) und `views` (`*.view.test.ts`, happy-dom); `@voltgate/sdk` wird inline verarbeitet (Worker-Harness)
+- `npm run lint` – ESLint, Prettier (`--check`), `tsc -b` und `npm run validate` (Build und `voltgate-addon validate dist` je Addon, prüft auch `engines.voltgate` gegen die API-Version des SDK)
+- `npm run e2e` – Build und Playwright (`e2e/`); jeder Test startet über `startVoltgateWithAddon` einen Core aus `@voltgate/cli` (`runtime/`) mit dem Addon unter Test und weiteren (`test.use({ setup: { addon, others, timeScale, startTime, mdnsFile, simulator } })` in `e2e/helpers/fixtures.ts`); Regeltakt im Zeitraffer über `CONTROL`
+- `npm run release` – `scripts/release.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]`: `releaseAddons` aus `@voltgate/cli` baut Addons, deren Version noch nicht im Katalog steht, und schreibt `../voltgate-catalog/addons/<id>.yaml` (URLs aus `ADDONS_REPOSITORY_URL`); Releases mit `gh release create` und Commit im Katalog manuell
+- `npx voltgate-addon dev addons/<id>` – Core mit Simulator und dem Addon, Hot-Reload
+
+## Struktur
+
+- `addons/<id>/` – `voltgate-addon.json`, `src/` (Worker, Views unter `src/views/`), `i18n/{de,en}.json`, `test/` (Harness-Tests, View-Tests, HTTP-Fakes), `RELEASES.md`
+  - `shelly` – Schalter `shelly` und Zähler `shelly-meter`, Gen1 REST mit Basic-Auth, Gen2+ RPC mit Digest-Auth, mDNS `_shelly._tcp`; Fake `test/fake-shelly.ts`
+  - `tapo` – `tapo-plug`, KLAP (aus evcc-addon-switches-tapo) und TPAP (aus dem tapo-Crate, `src/tpap/`, SPAKE2+ über `@noble/curves`), Protokoll im KV, View im Slot `device.detail`; Fake `test/fake-tapo.ts`
+  - `goe` – `goe-charger`, HTTP-API v2 (`frc`, `amp`, `psm`); Fake `test/fake-goe.ts`
+  - `lg-ess` – `lg-ess-home-8-10`/`lg-ess-home-15` (PV, Batterie, Steuerung über `backup_soc`) und `lg-ess-grid`; eine HTTPS-Verbindung je ESS, mDNS `_pmsctrl._tcp`; Fake `test/fake-lg-ess.ts` (Testzertifikat in `test/fixtures/`)
+  - `tibber` – `tibber-tariff` (Viertelstundenpreise), `tibber-pulse-cloud` (eine WebSocket-Verbindung je Token), `tibber-pulse-local` (SML-Parser `src/sml.ts`), Karte `tibber-prices`; Fake `test/fake-tibber.ts`
+  - `forecast-solar` – `forecast-solar-plane`, `RequestScheduler` (≤ 10 Abfragen/h), Karte `forecast-solar-card` mit Quellenhinweis; Fake `test/fake-forecast-solar.ts`
+  - `notify` – `notify-ntfy`, `notify-telegram`, `notify-webhook` (ohne Capabilities), Ereignis-Schalter je Kanal, Ruhezeit, Sprache; Fake `test/fake-receiver.ts`
+  - `evcc-import` – Seite `evcc-import-page`: Upload der `evcc.db` (`permissions.upload` 2048 MB, `permissions.history: "write"`), Lesen mit `node:sqlite` (`src/evcc-db.ts`), Zuordnung `sources.ts`/`mapping.ts`, Umrechnung `convert.ts`, Import in Blöcken `importer.ts`, Ablauf `job.ts`; Testdatenbank `test/fixtures/evcc.db` aus `make-evcc-db.mjs` (`npm run fixture -w @voltgate/addon-evcc-import`)
+- `e2e/` – `helpers/fixtures.ts` (Fixture `voltgate`, `ADDONS_DIR`, `CONTROL`), `tests/` (`energy-devices`, `shelly-discovery`, `notify`, `evcc-import`); REST über `voltgate.api(page)` und `siteNode` aus `@voltgate/sdk/testing/playwright`
+- `scripts/` – `sdk-pack.mjs`, `release.mjs`
+- `vendor/` – Tarballs von SDK, CLI und UI (von Prettier ausgenommen)
+- `THIRD_PARTY_NOTICES.md` – portierter Code und Vorlagen der Addons (tapo-Crate, evcc, pyess, go-e-API, …); gebündelte npm-Pakete listet `voltgate-addon build` je Addon in `dist/THIRD_PARTY_NOTICES.md`
+
+## Konventionen
+
+- TypeScript, Code und Bezeichner auf Englisch, Kommentare auf Deutsch
+- Funktionen höchstens 20 Zeilen ohne Leer- und Kommentarzeilen in `addons/*/src` und `scripts/` (ESLint `max-lines-per-function`); Tests und `e2e/` ausgenommen. DRY
+- Zeit und Timer im Addon nur über `ctx.clock` (ESLint); die Core-Uhr läuft im Simulator und in E2E im Zeitraffer
+- Sichtbare Texte nur als i18n-Schlüssel `<addon-id>.*`; Elemente einer View heißen `<addon-id>-…`
+- Kein `console.*`; Fehler nie verschlucken
+- Nur öffentliche Einstiege von `@voltgate/sdk` in Addons (`worker`, `view`, `schema`, `testing`); `@voltgate/sdk/internal` nur in `scripts/`
+- Braucht ein Addon eine neue Plattform-Funktion: zuerst im Core-Repo, dann `npm run sdk:pack`, dann `engines.voltgate` anheben
+- Jede neue Version: `voltgate-addon.json` und `package.json` des Addons, `addons/<id>/RELEASES.md` (`## X.Y.Z (Datum)`)
+- Commits: Conventional Commits auf Deutsch mit dem Addon als Scope, z. B. `fix(shelly): Digest-Auth bei Gen3`

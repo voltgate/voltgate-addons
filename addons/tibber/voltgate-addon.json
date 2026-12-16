@@ -1,0 +1,145 @@
+{
+  "id": "tibber",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "tibber.name",
+  "description": "tibber.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device", "view"],
+  "permissions": {
+    "network": ["lan", "api.tibber.com", "websocket-api.tibber.com"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "tibber-tariff",
+      "name": "tibber.type.tibber-tariff",
+      "description": "tibber.typeHelp.tibber-tariff",
+      "provides": ["tariff.prices@1"],
+      "pollInterval": 3600,
+      "staleAfter": 7200,
+      "config": {
+        "fields": [
+          {
+            "type": "secret",
+            "key": "token",
+            "label": "tibber.field.token",
+            "help": "tibber.help.token",
+            "required": true
+          },
+          {
+            "type": "string",
+            "key": "homeId",
+            "label": "tibber.field.homeId",
+            "help": "tibber.help.homeId",
+            "advanced": true
+          },
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "tibber.field.apiUrl",
+            "help": "tibber.help.apiUrl",
+            "advanced": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "tibber-pulse-cloud",
+      "name": "tibber.type.tibber-pulse-cloud",
+      "description": "tibber.typeHelp.tibber-pulse-cloud",
+      "provides": ["meter.power@1"],
+      "staleAfter": 60,
+      "config": {
+        "fields": [
+          {
+            "type": "secret",
+            "key": "token",
+            "label": "tibber.field.token",
+            "help": "tibber.help.token",
+            "required": true
+          },
+          {
+            "type": "string",
+            "key": "homeId",
+            "label": "tibber.field.homeId",
+            "help": "tibber.help.homeId",
+            "advanced": true
+          },
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "tibber.field.apiUrl",
+            "help": "tibber.help.apiUrl",
+            "advanced": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "tibber-pulse-local",
+      "name": "tibber.type.tibber-pulse-local",
+      "description": "tibber.typeHelp.tibber-pulse-local",
+      "recommended": true,
+      "provides": ["meter.power@1"],
+      "pollInterval": 2,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "tibber.field.host",
+            "help": "tibber.help.host",
+            "required": true
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "tibber.field.password",
+            "help": "tibber.help.password",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "nodeId",
+            "label": "tibber.field.nodeId",
+            "default": 1,
+            "min": 1,
+            "max": 10,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "tibber.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "tibber.field.pollInterval",
+            "default": 2,
+            "min": 1,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "dashboard.card",
+      "module": "views/prices.js",
+      "element": "tibber-prices",
+      "requires": ["tariff.prices@1"]
+    }
+  ]
+}

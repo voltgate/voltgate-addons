@@ -1,0 +1,26 @@
+{
+  "name": "Tapo",
+  "description": "TP-Link Tapo smart plugs (P100, P110, P115) over KLAP or TPAP, protocol is detected",
+  "type": {
+    "tapo-plug": "Tapo plug"
+  },
+  "field": {
+    "host": "Host",
+    "email": "Tapo account email",
+    "password": "Tapo account password",
+    "port": "Port",
+    "pollInterval": "Poll interval"
+  },
+  "help": {
+    "email": "KLAP only; devices with TPAP check the password only"
+  },
+  "test": {
+    "ok": "Tapo {model} reached, protocol {protocol}, firmware {firmware}",
+    "auth": "Login rejected: {error}",
+    "failed": "Tapo not reachable: {error}"
+  },
+  "detail": {
+    "protocol": "Protocol: {protocol}",
+    "unknown": "not detected yet"
+  }
+}

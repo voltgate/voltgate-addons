@@ -1,0 +1,27 @@
+{
+  "name": "Shelly",
+  "description": "Shelly switches and meters (Gen1 and Gen2+), found via mDNS",
+  "type": {
+    "shelly": "Shelly switch",
+    "shelly-meter": "Shelly meter"
+  },
+  "field": {
+    "host": "Host",
+    "channel": "Channel",
+    "password": "Password",
+    "user": "User (Gen1)",
+    "port": "Port",
+    "pollInterval": "Poll interval",
+    "standbyPower": "Standby power"
+  },
+  "help": {
+    "password": "Only needed if authentication is enabled on the device (Gen2+: user admin)",
+    "user": "Gen1 devices only; Gen2+ always uses admin",
+    "standbyPower": "Power up to this value counts as 0 W"
+  },
+  "test": {
+    "ok": "Shelly {model} reached, Gen {gen}, firmware {fw}",
+    "auth": "Authentication rejected: {error}",
+    "failed": "Shelly not reachable: {error}"
+  }
+}

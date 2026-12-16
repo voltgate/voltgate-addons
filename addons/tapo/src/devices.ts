@@ -1,0 +1,87 @@
+// Gerätetyp `tapo-plug`: Schalten und Leistung (P110/P115); das erkannte Protokoll liegt im KV
+import {
+  polledDevice,
+  type DeviceContext,
+  type DeviceType,
+  type TestResult,
+} from "@voltgate/sdk/worker";
+import { DeviceError, TapoClient } from "./client.js";
+import { errorMessage } from "./errors.js";
+import type { ProtocolName } from "./session.js";
+
+/** Als Typ-Alias, damit er zu `SettingValues` passt */
+export type TapoConfig = {
+  host: string;
+  port?: number;
+  email: string;
+  password: string;
+  /** Abfrageintervall in s */
+  pollInterval?: number;
+};
+
+const DEFAULT_POLL_S = 5;
+
+/** KV-Schlüssel des erkannten Protokolls eines Geräts */
+export function protocolKey(deviceId: string): string {
+  return `protocol.${deviceId}`;
+}
+
+export function addressOf({ host, port }: Pick<TapoConfig, "host" | "port">): string {
+  const name = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return port === undefined || port === 80 ? name : `${name}:${port}`;
+}
+
+async function clientOf(ctx: DeviceContext, config: TapoConfig): Promise<TapoClient> {
+  const stored = await ctx.addon.kv.get<ProtocolName>(protocolKey(ctx.id));
+  return new TapoClient({
+    ...{ address: addressOf(config), email: config.email, password: config.password },
+    now: () => ctx.clock.now(),
+    protocol: stored,
+    onProtocol: (protocol) => rememberProtocol(ctx, protocol),
+  });
+}
+
+/** Fehlergrenze: das KV ist nur ein Hinweis für den nächsten Start */
+function rememberProtocol(ctx: DeviceContext, protocol: ProtocolName): void {
+  ctx.logger.info("tapo protocol detected", { protocol });
+  ctx.addon.kv
+    .set(protocolKey(ctx.id), protocol)
+    .catch((err: unknown) =>
+      ctx.logger.warn("storing tapo protocol failed", { error: errorMessage(err) }),
+    );
+}
+
+export const tapoPlug: DeviceType<TapoConfig> = {
+  async create(ctx, config) {
+    const client = await clientOf(ctx, config);
+    const poll = async () => {
+      const state = await client.getState();
+      ctx.publish("switch@1", { on: state.on });
+      if (state.power !== null) ctx.publish("meter.power@1", { power: state.power });
+    };
+    const intervalMs = (config.pollInterval ?? DEFAULT_POLL_S) * 1000;
+    return polledDevice(ctx, intervalMs, poll, (refresh) => ({
+      command: async (_capability, _name, args) => {
+        await client.setOn(args.on === true);
+        await refresh();
+      },
+      test: () => testConnection(client),
+    }));
+  },
+};
+
+/** „Verbindung testen“: Modell, Firmware und Protokoll; Fehler sind das erwartete Ergebnis */
+export async function testConnection(client: TapoClient): Promise<TestResult> {
+  try {
+    const info = await client.deviceInfo();
+    const protocol = client.protocol ?? "?";
+    const params = { model: info.model, protocol, firmware: info.firmware };
+    return { ok: true, message: { key: "tapo.test.ok", params }, details: { ...info, protocol } };
+  } catch (err) {
+    const key = err instanceof DeviceError && err.kind === "auth" ? "auth" : "failed";
+    return {
+      ok: false,
+      message: { key: `tapo.test.${key}`, params: { error: errorMessage(err) } },
+    };
+  }
+}

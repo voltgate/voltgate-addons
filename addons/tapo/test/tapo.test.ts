@@ -1,0 +1,132 @@
+import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
+import { afterEach, describe, expect, it } from "vitest";
+import { TapoClient } from "../src/client.js";
+import { protocolKey, tapoPlug } from "../src/devices.js";
+import { startFakeTapo, type FakeTapo, type FakeTapoOptions } from "./fake-tapo.js";
+
+let fake: FakeTapo | undefined;
+
+afterEach(async () => {
+  await fake?.close();
+  fake = undefined;
+});
+
+type Ctx = ReturnType<typeof createTestDeviceContext>;
+
+async function plugFor(
+  options: FakeTapoOptions,
+  ctx: Ctx = createTestDeviceContext({ id: "keller" }),
+) {
+  fake = await startFakeTapo(options);
+  const config = {
+    host: fake.host,
+    port: fake.port,
+    email: "user@example.com",
+    password: "geheim",
+  };
+  const handle = await tapoPlug.create(ctx, config);
+  return { ctx, handle, fake, config };
+}
+
+/** Wartet, bis `count` Zustände gemeldet sind (echte HTTP-Anfragen an den Fake) */
+async function settle(ctx: Ctx, count = 1) {
+  for (let i = 0; i < 500 && ctx.statuses.length < count; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await flushPromises();
+  }
+}
+
+describe("Tapo über KLAP", () => {
+  it("liest Zustand und Leistung, schaltet und merkt sich KLAP im KV", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP", power: 12_500 });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)?.state).toBe("ok");
+    expect(ctx.latest("switch@1")).toEqual({ on: false });
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(fake.state.on).toBe(true);
+    expect(ctx.latest("switch@1")).toEqual({ on: true });
+    expect(ctx.latest("meter.power@1")).toEqual({ power: 12.5 });
+    expect(ctx.kvData.get(protocolKey("keller"))).toBe("KLAP");
+    expect(fake.state.calls).not.toContain("tpap.discover");
+    await handle.stop?.();
+  });
+
+  it("testet die Verbindung mit Modell, Protokoll und Firmware", async () => {
+    const { handle } = await plugFor({ protocol: "KLAP" });
+    expect(await handle.test?.()).toMatchObject({
+      ok: true,
+      message: {
+        key: "tapo.test.ok",
+        params: { model: "P110", protocol: "KLAP", firmware: "1.4.8" },
+      },
+      details: { name: "Steckdose Keller" },
+    });
+  });
+
+  it("meldet ein falsches Passwort", async () => {
+    fake = await startFakeTapo({ protocol: "KLAP", password: "anders" });
+    const ctx = createTestDeviceContext();
+    const config = {
+      host: fake.host,
+      port: fake.port,
+      email: "user@example.com",
+      password: "geheim",
+    };
+    const handle = await tapoPlug.create(ctx, config);
+    expect(await handle.test?.()).toMatchObject({ ok: false, message: { key: "tapo.test.auth" } });
+  });
+});
+
+describe("Tapo über TPAP", () => {
+  it("wechselt bei 403 auf TPAP, schaltet und merkt sich TPAP im KV", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "TPAP", power: 2_000_000 });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
+    expect(fake.state.calls.slice(0, 4)).toEqual([
+      "klap.handshake1",
+      "tpap.discover",
+      "tpap.pake_register",
+      "tpap.pake_share",
+    ]);
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(ctx.latest("switch@1")).toEqual({ on: true });
+    expect(ctx.latest("meter.power@1")).toEqual({ power: 2000 });
+    expect(ctx.kvData.get(protocolKey("keller"))).toBe("TPAP");
+    expect(await handle.test?.()).toMatchObject({ message: { params: { protocol: "TPAP" } } });
+    await handle.stop?.();
+  });
+
+  it("versucht das gespeicherte TPAP zuerst und meldet sich nach Sitzungsverlust neu an", async () => {
+    const ctx = createTestDeviceContext({ id: "keller" });
+    ctx.kvData.set(protocolKey("keller"), "TPAP");
+    const { handle, fake } = await plugFor({ protocol: "TPAP" }, ctx);
+    await handle.start?.();
+    await settle(ctx);
+    expect(fake.state.calls).not.toContain("klap.handshake1");
+    fake.state.dropSessions();
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(fake.state.on).toBe(true);
+    expect(fake.state.calls.filter((call) => call === "tpap.pake_share")).toHaveLength(2);
+    await handle.stop?.();
+  });
+
+  it("meldet ein falsches Passwort als Anmeldefehler", async () => {
+    fake = await startFakeTapo({ protocol: "TPAP", password: "anders" });
+    const client = new TapoClient({
+      ...{ address: fake.address, email: "x", password: "geheim" },
+      now: () => 0,
+    });
+    await expect(client.getState()).rejects.toMatchObject({ kind: "auth" });
+  });
+
+  it("meldet ein nicht erreichbares Gerät", async () => {
+    fake = await startFakeTapo({ protocol: "KLAP" });
+    const address = fake.address;
+    await fake.close();
+    fake = undefined;
+    const client = new TapoClient({ address, email: "x", password: "y", now: () => 0 });
+    await expect(client.getState()).rejects.toMatchObject({ kind: "network" });
+  });
+});

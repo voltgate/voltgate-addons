@@ -1,0 +1,60 @@
+{
+  "name": "evcc-Import",
+  "description": "Übernimmt Verlauf (Viertelstunden und Tage) und Ladevorgänge aus einer evcc.db",
+  "nav": "evcc-Import",
+  "intro": "Übernimmt den Verlauf und die Ladevorgänge aus evcc. Kopiere zuerst die Datenbank von deinem Raspberry Pi auf diesen Rechner:",
+  "scpHint": "„pi“ durch Benutzer und Adresse des Pi ersetzen. Bei Docker liegt die Datei im Datenverzeichnis des Containers. evcc darf dabei weiterlaufen.",
+  "upload": {
+    "label": "evcc.db auswählen",
+    "button": "Hochladen",
+    "running": "Wird hochgeladen …",
+    "file": "Datei: {name} ({size} MB)",
+    "discard": "Datei verwerfen"
+  },
+  "mapping": {
+    "title": "Zuordnung",
+    "hint": "Vorschläge nach Namen. Ladepunkte und Verbraucher aus evcc einem Verbraucher der Anlage zuordnen; mehrere PV-Anlagen fließen zusammen in „PV“.",
+    "source": "evcc",
+    "target": "voltgate",
+    "skip": "Nicht übernehmen",
+    "slots": "{count} Viertelstunden",
+    "sessions": "{count} Ladevorgänge",
+    "range": "{from} – {to}"
+  },
+  "target": {
+    "grid": "Netz",
+    "pv": "PV",
+    "battery": "Speicher",
+    "home": "Haus"
+  },
+  "preview": {
+    "button": "Vorschau",
+    "title": "Vorschau",
+    "range": "Zeitraum: {from} – {to}",
+    "empty": "Mit dieser Zuordnung wird nichts übernommen.",
+    "series": "Messreihe",
+    "slots": "Viertelstunden",
+    "days": "Tage",
+    "energy": "Energie [kWh]",
+    "sessions": "{count} Ladevorgänge mit {energy} kWh",
+    "note": "Vorhandene Werte in voltgate bleiben erhalten; doppelte Zeilen werden übersprungen."
+  },
+  "import": {
+    "button": "Importieren",
+    "running": "Import läuft: {done} von {total} Zeilen"
+  },
+  "report": {
+    "title": "Bericht",
+    "quarters": "Viertelstunden: {written} übernommen, {skipped} schon vorhanden",
+    "days": "Tage: {written} übernommen, {skipped} schon vorhanden",
+    "sessions": "Ladevorgänge: {written} übernommen, {skipped} schon vorhanden, {incomplete} ohne Ende übersprungen",
+    "finished": "Abgeschlossen: {time}",
+    "history": "Zur Historie"
+  },
+  "error": {
+    "notSqlite": "Die Datei ist keine SQLite-Datenbank. Bitte die evcc.db hochladen.",
+    "oldSchema": "Die evcc.db stammt von einer älteren evcc-Version mit anderem Format. Bitte evcc aktualisieren und die Datei danach erneut kopieren.",
+    "schema": "Unbekanntes Schema der evcc.db, es fehlt: {missing}. Unterstützt wird das Format von evcc 0.321.",
+    "importFailed": "Import fehlgeschlagen: {message}"
+  }
+}

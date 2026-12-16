@@ -1,0 +1,12 @@
+{
+  "name": "@voltgate/addon-lg-ess",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LG ESS Home 8/10 and Home 15 (PV, battery with control, grid) via the local HTTPS interface",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "Forecast.Solar",
+  "description": "PV-Prognose für heute und morgen pro Dachfläche über die freie API von Forecast.Solar",
+  "type": {
+    "forecast-solar-plane": "Dachfläche (Forecast.Solar)"
+  },
+  "typeHelp": {
+    "forecast-solar-plane": "Eine Instanz pro Dachfläche. Ohne API-Key sind bis zu 12 Abfragen pro Stunde erlaubt; voltgate verteilt sie auf alle Flächen (höchstens 10 pro Stunde)."
+  },
+  "field": {
+    "kwp": "Leistung",
+    "declination": "Neigung",
+    "azimuth": "Ausrichtung",
+    "lat": "Breitengrad",
+    "lon": "Längengrad",
+    "apiKey": "API-Key",
+    "apiUrl": "API-Adresse"
+  },
+  "help": {
+    "kwp": "Nennleistung der Module dieser Fläche",
+    "declination": "0 = waagerecht, 90 = senkrecht",
+    "azimuth": "0 = Süd, −90 = Ost, 90 = West, ±180 = Nord",
+    "location": "Leer = Standort aus den System-Einstellungen",
+    "apiKey": "Nur mit einem Abo von Forecast.Solar nötig",
+    "apiUrl": "Nur für Tests; leer = https://api.forecast.solar"
+  },
+  "test": {
+    "ok": "Forecast.Solar erreicht ({place}): heute noch {remaining} kWh",
+    "failed": "Fehler: {error}"
+  },
+  "card": {
+    "title": "PV-Prognose",
+    "remaining": "Heute noch {energy} kWh",
+    "tomorrow": "Morgen {energy} kWh",
+    "source": "Quelle:"
+  }
+}

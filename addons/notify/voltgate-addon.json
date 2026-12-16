@@ -1,0 +1,361 @@
+{
+  "id": "notify",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "notify.name",
+  "description": "notify.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["function"],
+  "permissions": {
+    "network": ["lan", "ntfy.sh", "api.telegram.org"]
+  },
+  "worker": "worker.mjs",
+  "settings": {
+    "fields": [
+      {
+        "type": "select",
+        "key": "language",
+        "label": "notify.field.language",
+        "default": "de",
+        "options": [
+          {
+            "value": "de",
+            "label": "notify.language.de"
+          },
+          {
+            "value": "en",
+            "label": "notify.language.en"
+          }
+        ]
+      },
+      {
+        "type": "string",
+        "key": "quietFrom",
+        "label": "notify.field.quietFrom",
+        "help": "notify.help.quiet",
+        "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9])?$"
+      },
+      {
+        "type": "string",
+        "key": "quietTo",
+        "label": "notify.field.quietTo",
+        "help": "notify.help.quiet",
+        "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9])?$"
+      }
+    ]
+  },
+  "devices": [
+    {
+      "type": "notify-ntfy",
+      "name": "notify.type.ntfy",
+      "description": "notify.typeHelp.ntfy",
+      "provides": [],
+      "config": {
+        "groups": [
+          {
+            "id": "channel",
+            "label": "notify.group.channel"
+          },
+          {
+            "id": "events",
+            "label": "notify.group.events"
+          }
+        ],
+        "fields": [
+          {
+            "type": "string",
+            "key": "server",
+            "label": "notify.field.server",
+            "help": "notify.help.server",
+            "default": "https://ntfy.sh",
+            "group": "channel"
+          },
+          {
+            "type": "string",
+            "key": "topic",
+            "label": "notify.field.topic",
+            "help": "notify.help.topic",
+            "required": true,
+            "group": "channel"
+          },
+          {
+            "type": "secret",
+            "key": "token",
+            "label": "notify.field.token",
+            "help": "notify.help.token",
+            "group": "channel"
+          },
+          {
+            "type": "boolean",
+            "key": "sessionStarted",
+            "label": "notify.toggle.sessionStarted",
+            "group": "events",
+            "default": false
+          },
+          {
+            "type": "boolean",
+            "key": "sessionEnded",
+            "label": "notify.toggle.sessionEnded",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "deviceUnreachable",
+            "label": "notify.toggle.deviceUnreachable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "controlPaused",
+            "label": "notify.toggle.controlPaused",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "updateAvailable",
+            "label": "notify.toggle.updateAvailable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "addonFailed",
+            "label": "notify.toggle.addonFailed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "planMissed",
+            "label": "notify.toggle.planMissed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "otherEvents",
+            "label": "notify.toggle.otherEvents",
+            "group": "events",
+            "default": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "notify-telegram",
+      "name": "notify.type.telegram",
+      "description": "notify.typeHelp.telegram",
+      "provides": [],
+      "config": {
+        "groups": [
+          {
+            "id": "channel",
+            "label": "notify.group.channel"
+          },
+          {
+            "id": "events",
+            "label": "notify.group.events"
+          }
+        ],
+        "fields": [
+          {
+            "type": "secret",
+            "key": "botToken",
+            "label": "notify.field.botToken",
+            "help": "notify.help.botToken",
+            "required": true,
+            "group": "channel"
+          },
+          {
+            "type": "string",
+            "key": "chatId",
+            "label": "notify.field.chatId",
+            "help": "notify.help.chatId",
+            "required": true,
+            "group": "channel"
+          },
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "notify.field.apiUrl",
+            "help": "notify.help.apiUrl",
+            "advanced": true,
+            "group": "channel"
+          },
+          {
+            "type": "boolean",
+            "key": "sessionStarted",
+            "label": "notify.toggle.sessionStarted",
+            "group": "events",
+            "default": false
+          },
+          {
+            "type": "boolean",
+            "key": "sessionEnded",
+            "label": "notify.toggle.sessionEnded",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "deviceUnreachable",
+            "label": "notify.toggle.deviceUnreachable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "controlPaused",
+            "label": "notify.toggle.controlPaused",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "updateAvailable",
+            "label": "notify.toggle.updateAvailable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "addonFailed",
+            "label": "notify.toggle.addonFailed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "planMissed",
+            "label": "notify.toggle.planMissed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "otherEvents",
+            "label": "notify.toggle.otherEvents",
+            "group": "events",
+            "default": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "notify-webhook",
+      "name": "notify.type.webhook",
+      "description": "notify.typeHelp.webhook",
+      "provides": [],
+      "config": {
+        "groups": [
+          {
+            "id": "channel",
+            "label": "notify.group.channel"
+          },
+          {
+            "id": "events",
+            "label": "notify.group.events"
+          }
+        ],
+        "fields": [
+          {
+            "type": "string",
+            "key": "url",
+            "label": "notify.field.url",
+            "help": "notify.help.url",
+            "required": true,
+            "group": "channel"
+          },
+          {
+            "type": "select",
+            "key": "method",
+            "label": "notify.field.method",
+            "default": "POST",
+            "options": [
+              {
+                "value": "POST",
+                "label": "notify.method.POST"
+              },
+              {
+                "value": "PUT",
+                "label": "notify.method.PUT"
+              }
+            ],
+            "group": "channel"
+          },
+          {
+            "type": "list",
+            "key": "headers",
+            "label": "notify.field.headers",
+            "help": "notify.help.headers",
+            "item": "string",
+            "maxItems": 10,
+            "advanced": true,
+            "group": "channel"
+          },
+          {
+            "type": "boolean",
+            "key": "sessionStarted",
+            "label": "notify.toggle.sessionStarted",
+            "group": "events",
+            "default": false
+          },
+          {
+            "type": "boolean",
+            "key": "sessionEnded",
+            "label": "notify.toggle.sessionEnded",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "deviceUnreachable",
+            "label": "notify.toggle.deviceUnreachable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "controlPaused",
+            "label": "notify.toggle.controlPaused",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "updateAvailable",
+            "label": "notify.toggle.updateAvailable",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "addonFailed",
+            "label": "notify.toggle.addonFailed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "planMissed",
+            "label": "notify.toggle.planMissed",
+            "group": "events",
+            "default": true
+          },
+          {
+            "type": "boolean",
+            "key": "otherEvents",
+            "label": "notify.toggle.otherEvents",
+            "group": "events",
+            "default": false
+          }
+        ]
+      }
+    }
+  ]
+}

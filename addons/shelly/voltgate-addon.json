@@ -1,0 +1,148 @@
+{
+  "id": "shelly",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "shelly.name",
+  "description": "shelly.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device"],
+  "permissions": {
+    "network": ["lan"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "shelly",
+      "name": "shelly.type.shelly",
+      "provides": ["switch@1", "meter.power@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "shelly.field.host",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "channel",
+            "label": "shelly.field.channel",
+            "default": 0,
+            "min": 0,
+            "max": 3,
+            "step": 1
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "shelly.field.password",
+            "help": "shelly.help.password"
+          },
+          {
+            "type": "string",
+            "key": "user",
+            "label": "shelly.field.user",
+            "help": "shelly.help.user",
+            "default": "admin",
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "shelly.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "shelly.field.pollInterval",
+            "default": 5,
+            "min": 1,
+            "max": 10,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "standbyPower",
+            "label": "shelly.field.standbyPower",
+            "help": "shelly.help.standbyPower",
+            "default": 0,
+            "unit": "W",
+            "min": 0,
+            "max": 100,
+            "step": 0.5,
+            "advanced": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "shelly-meter",
+      "name": "shelly.type.shelly-meter",
+      "provides": ["meter.power@1"],
+      "pollInterval": 5,
+      "config": {
+        "fields": [
+          {
+            "type": "host",
+            "key": "host",
+            "label": "shelly.field.host",
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "channel",
+            "label": "shelly.field.channel",
+            "default": 0,
+            "min": 0,
+            "max": 3,
+            "step": 1
+          },
+          {
+            "type": "secret",
+            "key": "password",
+            "label": "shelly.field.password",
+            "help": "shelly.help.password"
+          },
+          {
+            "type": "string",
+            "key": "user",
+            "label": "shelly.field.user",
+            "help": "shelly.help.user",
+            "default": "admin",
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "port",
+            "label": "shelly.field.port",
+            "default": 80,
+            "min": 1,
+            "max": 65535,
+            "step": 1,
+            "advanced": true
+          },
+          {
+            "type": "duration",
+            "key": "pollInterval",
+            "label": "shelly.field.pollInterval",
+            "default": 5,
+            "min": 1,
+            "max": 10,
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ],
+  "discovery": {
+    "mdns": ["_shelly._tcp"]
+  }
+}

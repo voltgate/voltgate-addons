@@ -1,0 +1,103 @@
+{
+  "id": "forecast-solar",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "forecast-solar.name",
+  "description": "forecast-solar.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta"
+  },
+  "categories": ["device", "view"],
+  "permissions": {
+    "network": ["api.forecast.solar"]
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "forecast-solar-plane",
+      "name": "forecast-solar.type.forecast-solar-plane",
+      "description": "forecast-solar.typeHelp.forecast-solar-plane",
+      "provides": ["forecast.pv@1"],
+      "staleAfter": 14400,
+      "config": {
+        "fields": [
+          {
+            "type": "number",
+            "key": "kwp",
+            "label": "forecast-solar.field.kwp",
+            "help": "forecast-solar.help.kwp",
+            "unit": "kWp",
+            "min": 0.1,
+            "max": 1000,
+            "step": 0.01,
+            "required": true
+          },
+          {
+            "type": "number",
+            "key": "declination",
+            "label": "forecast-solar.field.declination",
+            "help": "forecast-solar.help.declination",
+            "unit": "°",
+            "min": 0,
+            "max": 90,
+            "step": 1,
+            "default": 30
+          },
+          {
+            "type": "number",
+            "key": "azimuth",
+            "label": "forecast-solar.field.azimuth",
+            "help": "forecast-solar.help.azimuth",
+            "unit": "°",
+            "min": -180,
+            "max": 180,
+            "step": 1,
+            "default": 0
+          },
+          {
+            "type": "number",
+            "key": "lat",
+            "label": "forecast-solar.field.lat",
+            "help": "forecast-solar.help.location",
+            "min": -90,
+            "max": 90,
+            "step": 0.0001,
+            "advanced": true
+          },
+          {
+            "type": "number",
+            "key": "lon",
+            "label": "forecast-solar.field.lon",
+            "help": "forecast-solar.help.location",
+            "min": -180,
+            "max": 180,
+            "step": 0.0001,
+            "advanced": true
+          },
+          {
+            "type": "secret",
+            "key": "apiKey",
+            "label": "forecast-solar.field.apiKey",
+            "help": "forecast-solar.help.apiKey",
+            "advanced": true
+          },
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "forecast-solar.field.apiUrl",
+            "help": "forecast-solar.help.apiUrl",
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ],
+  "views": [
+    {
+      "slot": "dashboard.card",
+      "module": "views/card.js",
+      "element": "forecast-solar-card",
+      "requires": ["forecast.pv@1"]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "Forecast.Solar",
+  "description": "PV forecast for today and tomorrow per roof plane via the free Forecast.Solar API",
+  "type": {
+    "forecast-solar-plane": "Roof plane (Forecast.Solar)"
+  },
+  "typeHelp": {
+    "forecast-solar-plane": "One instance per roof plane. Without an API key up to 12 requests per hour are allowed; voltgate spreads them over all planes (at most 10 per hour)."
+  },
+  "field": {
+    "kwp": "Power",
+    "declination": "Tilt",
+    "azimuth": "Orientation",
+    "lat": "Latitude",
+    "lon": "Longitude",
+    "apiKey": "API key",
+    "apiUrl": "API address"
+  },
+  "help": {
+    "kwp": "Rated power of the modules on this plane",
+    "declination": "0 = horizontal, 90 = vertical",
+    "azimuth": "0 = south, −90 = east, 90 = west, ±180 = north",
+    "location": "Empty = location from the system settings",
+    "apiKey": "Only needed with a Forecast.Solar subscription",
+    "apiUrl": "For tests only; empty = https://api.forecast.solar"
+  },
+  "test": {
+    "ok": "Forecast.Solar reached ({place}): {remaining} kWh left today",
+    "failed": "Error: {error}"
+  },
+  "card": {
+    "title": "PV forecast",
+    "remaining": "{energy} kWh left today",
+    "tomorrow": "Tomorrow {energy} kWh",
+    "source": "Source:"
+  }
+}
