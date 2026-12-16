@@ -1,9 +1,14 @@
 # voltgate-addons
 
 Offizielle Hersteller- und Dienst-Addons für voltgate (Core-Repo `../voltgate`, Katalog `../voltgate-catalog`).
-Jedes Addon hat eigene Version, Tag `<id>-v<version>` und `addons/<id>/RELEASES.md`. Hintergrund:
-Entscheidungen 16 und 25 im Plan `../voltgate/docs/plans/2026-12-13-voltgate-core-addon-plattform-marketplace.md`.
+Jedes Addon hat eigene Version, Tag `<id>-v<version>` und `addons/<id>/RELEASES.md`.
 Addon-Entwicklung: `../voltgate/docs/addon-development.md`.
+
+## Kontext-Dokumente
+
+Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
+
+- [`../voltgate/ADR.md`](../voltgate/ADR.md) – Architekturentscheidungen für alle drei Repos; hier besonders ADR-002 (Repos und Abhängigkeitsrichtung), ADR-007 (Addon-Laufzeit), ADR-009 (Capabilities), ADR-021 und ADR-033 (Fehler und Statuscodes: 422 für fachlich ungültige Eingaben, auch in eigenen Routen), ADR-026 (Versionen und Tags) und ADR-028 (Teststrategie)
 
 ## Befehle
 

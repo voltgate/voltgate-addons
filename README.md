@@ -1,6 +1,6 @@
 # voltgate-addons
 
-Offizielle Hersteller- und Dienst-Addons für [voltgate](https://github.com/voltgate-pi/voltgate). Jedes
+Offizielle Hersteller- und Dienst-Addons für [voltgate](https://github.com/voltgate/voltgate). Jedes
 Addon hat eine eigene Version, eigene Releases (`<id>-v<version>`) und eigene Release-Hinweise
 (`addons/<id>/RELEASES.md`). Installiert werden sie über den Marketplace von voltgate oder als ZIP.
 
@@ -61,4 +61,5 @@ i18n-Schlüssel `<addon-id>.*`, Commits nach Conventional Commits auf Deutsch.
 
 ## Lizenz
 
-Apache-2.0
+Apache-2.0. Vorlagen und portierter Code: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Beiträge
+(Lizenz, DCO, Testdaten): [CONTRIBUTING.md](CONTRIBUTING.md).

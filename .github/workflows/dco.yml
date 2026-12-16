@@ -1,0 +1,34 @@
+# DCO: Jeder Commit eines Pull Requests braucht eine Zeile „Signed-off-by: Name <E-Mail>“
+# (Developer Certificate of Origin, siehe CONTRIBUTING.md). Merge-Commits sind ausgenommen.
+name: dco
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  signoff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Signed-off-by in jedem Commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          missing=0
+          for commit in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            if ! git log -1 --format=%B "$commit" | grep -qE '^Signed-off-by: .+ <[^<>@ ]+@[^<>@ ]+>[[:space:]]*$'; then
+              echo "::error::Commit $(git log -1 --format='%h „%s“' "$commit") hat keine Zeile Signed-off-by"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Ergänzen mit: git rebase --signoff origin/$BASE_REF && git push --force-with-lease"
+          fi
+          exit "$missing"
