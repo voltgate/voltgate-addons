@@ -23,7 +23,7 @@ function mappingOf(body: unknown): Mapping {
     Object.values(mapping).every((value) => value === null || typeof value === "string");
   if (!valid)
     throw new HttpError(
-      400,
+      422,
       "invalid-mapping",
       "Body needs { mapping: { source: target | null } }",
     );

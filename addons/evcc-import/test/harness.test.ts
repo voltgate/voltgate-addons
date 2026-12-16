@@ -110,6 +110,6 @@ describe("evcc-import im Worker-Harness", () => {
     expect(failed.error).toEqual({ key: "evcc-import.error.notSqlite" });
     const response = await h.request("POST", "/import", { mapping: {} });
     expect(response).toMatchObject({ status: 409, body: { code: "no-file" } });
-    expect((await h.request("POST", "/preview", { mapping: "x" })).status).toBe(400);
+    expect((await h.request("POST", "/preview", { mapping: "x" })).status).toBe(422);
   });
 });
