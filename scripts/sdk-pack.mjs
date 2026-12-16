@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Holt @voltgate/sdk, @voltgate/cli und @voltgate/ui als Tarballs aus dem Core-Repo nach vendor/ (bis die
-// Pakete auf npm liegen, Plan 3): `pack-packages.mjs` in ../voltgate packt sie wie für npm, danach zeigen
-// die devDependencies auf die neuen Dateien und `npm install` aktualisiert package-lock.json.
+// Pakete auf npm liegen, Plan 3): `pack-packages.mjs` in ../voltgate packt sie wie für npm, danach
+// installiert npm genau diese Tarballs, damit package.json und die Prüfsummen in package-lock.json auch
+// bei gleicher Version stimmen.
 // Vorher in ../voltgate: npm run build
 // Aufruf: node scripts/sdk-pack.mjs [--core ../voltgate]
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -45,13 +46,19 @@ async function replaceTarballs(packed) {
   return names;
 }
 
-/** devDependencies auf `file:vendor/<tarball>` */
-async function pointTo(names) {
-  const path = join(ROOT, "package.json");
-  const pkg = JSON.parse(await readFile(path, "utf8"));
-  for (const [name, file] of Object.entries(names))
-    pkg.devDependencies[name] = `file:vendor/${file}`;
-  await writeFile(path, `${JSON.stringify(pkg, null, 2)}\n`);
+/**
+ * Installiert die Tarballs neu als devDependencies (`file:vendor/<tarball>`); ohne das Entfernen bliebe
+ * bei gleicher Version die alte Prüfsumme in package-lock.json stehen
+ */
+function install(names) {
+  const npm = (args) =>
+    execFileSync("npm", [...args, "--no-audit", "--no-fund"], { cwd: ROOT, stdio: "inherit" });
+  npm(["uninstall", ...Object.keys(names)]);
+  npm([
+    "install",
+    "--save-dev",
+    ...Object.entries(names).map(([name, file]) => `${name}@file:vendor/${file}`),
+  ]);
 }
 
 try {
@@ -59,8 +66,7 @@ try {
   const packed = pack(resolve(values.core));
   if (Object.keys(packed).length !== PACKAGES.length) throw new Error("Nicht alle Pakete gepackt");
   const names = await replaceTarballs(packed);
-  await pointTo(names);
-  execFileSync("npm", ["install"], { cwd: ROOT, stdio: "inherit" });
+  install(names);
   process.stdout.write(`vendor/: ${Object.values(names).join(", ")}\n`);
 } catch (err) {
   process.stderr.write(`sdk-pack fehlgeschlagen: ${err instanceof Error ? err.message : err}\n`);
