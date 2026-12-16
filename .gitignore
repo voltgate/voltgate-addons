@@ -6,3 +6,8 @@ test-results/
 playwright-report/
 vendor/.pack/
 .DS_Store
+
+# Interne Arbeitsdokumente, nur lokal
+docs/plans/
+docs/explores/
+docs/checks/
