@@ -57,7 +57,7 @@ test("Discovery: Shelly aus der Inbox hinzufügen, die Regelung schaltet ihn", a
 }) => {
   fake = await startFakeShelly({ gen: 2, load: 1500 });
   announce(fake);
-  await voltgate.login(page, "#/settings/devices");
+  await voltgate.login(page, "#/devices");
 
   // Suchen: der Treffer kommt aus der mDNS-Datei, das Shelly-Addon erkennt ihn über GET /shelly
   const inbox = page.locator("voltgate-device-inbox");

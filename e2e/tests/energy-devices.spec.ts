@@ -117,18 +117,22 @@ test("Energiegeräte: go-e, LG ESS und Tibber Pulse lokal ergeben eine geschloss
   expect(goe.state.amp).toBeLessThanOrEqual(11);
   expect(goe.power()).toBeGreaterThan(0);
 
-  // Übersicht: Netz vom Pulse, PV vom ESS, Wallbox; das Haus ergibt sich als Rest
+  // Übersicht: Netz vom Pulse, PV vom ESS; der Verbrauch ist die Bilanz aus Haus und Wallbox
   await page.getByRole("navigation").getByRole("link", { name: "Übersicht" }).click();
-  const home = page.locator("g[data-node=home]");
-  await expect(home).toBeVisible();
+  const consumption = page.locator("g[data-node=consumption]");
+  await expect(consumption).toBeVisible();
   await expect
-    .poll(async () => Math.abs(Number(await home.getAttribute("data-power")) - HOUSE), {
-      timeout: 15_000,
-    })
+    .poll(
+      async () =>
+        Math.abs(Number(await consumption.getAttribute("data-power")) - HOUSE - goe.power()),
+      { timeout: 15_000 },
+    )
     .toBeLessThan(50);
-  const grid = page.locator("g[data-node=netz]");
+  const grid = page.locator("g[data-node=grid]");
   await expect
-    .poll(async () => Number(await grid.getAttribute("data-power")) === bridge.state.power)
+    .poll(
+      async () => Number(await grid.getAttribute("data-power")) === Math.round(bridge.state.power),
+    )
     .toBe(true);
   expect(ess.state.logins).toBe(1);
 
