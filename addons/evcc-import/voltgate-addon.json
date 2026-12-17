@@ -1,11 +1,11 @@
 {
   "id": "evcc-import",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "Apache-2.0",
   "name": "evcc-import.name",
   "description": "evcc-import.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.15"
+    "voltgate": "^1.0.0-beta.22"
   },
   "categories": ["function", "view"],
   "permissions": {

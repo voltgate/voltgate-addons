@@ -46,12 +46,21 @@ export class ImportPage extends LitElement {
     this.error = "";
   }
 
+  private offEnv: (() => void) | undefined;
+
   override connectedCallback(): void {
     super.connectedCallback();
+    // Seitenkopf folgt Hell/Dunkel der Shell
+    this.offEnv = this.ctx.onEnvChange(() => this.requestUpdate());
     void this.guard(async () => {
       await this.load();
       await this.follow();
     });
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.offEnv?.();
   }
 
   private get nodes(): ConsumerNode[] {
@@ -63,16 +72,21 @@ export class ImportPage extends LitElement {
   }
 
   override render() {
-    return html`<div class="stack">
-      ${this.renderUpload()}
-      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      ${this.state ? this.renderState(this.state) : nothing}
-    </div>`;
+    return html`<voltgate-page-header
+        heading=${this.ctx.t("evcc-import.nav")}
+        subtitle=${this.ctx.t("evcc-import.description")}
+        theme=${this.ctx.theme()}
+      ></voltgate-page-header>
+      <div class="stack">
+        ${this.renderUpload()}
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${this.state ? this.renderState(this.state) : nothing}
+      </div>`;
   }
 
   private renderUpload() {
     const t = this.ctx.t;
-    return html`<voltgate-card heading=${t("evcc-import.nav")}>
+    return html`<voltgate-card heading=${t("evcc-import.upload.title")}>
       <p>${t("evcc-import.intro")}</p>
       <pre><code>${SCP_COMMAND}</code></pre>
       <p class="hint">${t("evcc-import.scpHint")}</p>

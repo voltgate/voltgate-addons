@@ -5,6 +5,7 @@
   "intro": "Übernimmt den Verlauf und die Ladevorgänge aus evcc. Kopiere zuerst die Datenbank von deinem Raspberry Pi auf diesen Rechner:",
   "scpHint": "„pi“ durch Benutzer und Adresse des Pi ersetzen. Bei Docker liegt die Datei im Datenverzeichnis des Containers. evcc darf dabei weiterlaufen.",
   "upload": {
+    "title": "Datenbank hochladen",
     "label": "evcc.db auswählen",
     "button": "Hochladen",
     "running": "Wird hochgeladen …",

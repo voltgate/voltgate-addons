@@ -1,5 +1,11 @@
 # Release-Hinweise
 
+## 1.0.2 (2026-12-17)
+
+- „Zur Historie“ öffnet den Verlauf von voltgate (ab voltgate 0.6.0 unter einer festen Adresse).
+- Die Seite hat den neuen Seitenkopf von voltgate 0.6.0 mit Titel und Kurzbeschreibung.
+- Braucht voltgate 0.6.0 oder neuer.
+
 ## 1.0.1 (2026-12-16)
 
 - Eine ungültige Zuordnung in der Vorschau antwortet mit Status 422 statt 400, wie die übrigen

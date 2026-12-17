@@ -5,6 +5,7 @@
   "intro": "Imports history and charging sessions from evcc. First copy the database from your Raspberry Pi to this computer:",
   "scpHint": "Replace “pi” with the user and address of the Pi. With Docker the file is in the container's data directory. evcc may keep running.",
   "upload": {
+    "title": "Upload database",
     "label": "Choose evcc.db",
     "button": "Upload",
     "running": "Uploading …",

@@ -12,7 +12,7 @@ test("evcc-Import: Fixture hochladen, Zuordnung bestätigen, importieren, in der
   page,
   voltgate,
 }) => {
-  await voltgate.login(page, "#/settings/addons");
+  await voltgate.login(page, "#/addons/evcc-import");
   const api = voltgate.api(page);
   const ids = {
     grid: await api.createDevice({ type: "sim-grid", name: "Netzzähler" }),
@@ -41,11 +41,13 @@ test("evcc-Import: Fixture hochladen, Zuordnung bestätigen, importieren, in der
   ]);
 
   // `voltgate-addon dev` hat das Addon mit beiden Berechtigungen installiert und aktiviert
-  const item = page.locator("li[data-addon=evcc-import]");
-  await expect(item.getByTestId("state")).toHaveText("Läuft");
+  // (Seite des Addons unter „Addons“, voltgate ab 0.6.0)
+  await expect(page.getByTestId("state")).toHaveText("Läuft");
 
   // Seite: Anleitung, Upload, Zuordnung nach Namen
-  await page.getByRole("link", { name: "evcc-Import" }).click();
+  // Mobil steht die Seite unter „Mehr“ (voltgate ab 0.6.0)
+  if (test.info().project.name === "mobile") await page.getByRole("link", { name: "Mehr" }).click();
+  await page.getByRole("link", { name: "evcc-Import" }).filter({ visible: true }).click();
   await expect(page.getByText("scp pi:/var/lib/evcc/evcc.db .")).toBeVisible();
   await page.getByLabel("evcc.db auswählen").setInputFiles(FIXTURE);
   await expect(page.getByTestId("mapping-row")).toHaveCount(8);
