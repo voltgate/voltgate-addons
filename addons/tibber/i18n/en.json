@@ -33,6 +33,7 @@
     "pricesTomorrow": "Tibber reached: {today} prices ({currency}) for today and tomorrow",
     "pulse": "Tibber reached, Pulse in home {home}",
     "bridge": "Bridge reached, grid {power} W",
+    "noNode": "The bridge has no data for node {node}. Is the Pulse online (battery, reading head on the meter)?",
     "auth": "Access denied: {error}",
     "failed": "Error: {error}"
   },

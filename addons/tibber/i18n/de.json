@@ -33,6 +33,7 @@
     "pricesTomorrow": "Tibber erreicht: {today} Preise ({currency}) für heute und morgen",
     "pulse": "Tibber erreicht, Pulse im Zuhause {home}",
     "bridge": "Bridge erreicht, Netz {power} W",
+    "noNode": "Die Bridge liefert keine Daten für Node {node}. Ist der Pulse online (Batterie, Lesekopf am Zähler)?",
     "auth": "Zugang abgelehnt: {error}",
     "failed": "Fehler: {error}"
   },

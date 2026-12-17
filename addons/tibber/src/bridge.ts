@@ -14,6 +14,13 @@ export interface BridgeOptions {
 const TIMEOUT_MS = 5_000;
 const PATHS = ["/data.json", "/node_data.json"] as const;
 
+/** 404 unter beiden Pfaden: Die Bridge kennt den Node nicht oder der Pulse ist offline */
+export class NoNodeDataError extends TibberError {
+  constructor(readonly nodeId: number) {
+    super("protocol", `Bridge has no data for node ${nodeId} – is the Pulse online?`);
+  }
+}
+
 export class PulseBridge {
   /** Index in `PATHS`; wechselt bei 404 auf die andere Firmware-Variante */
   private path = 0;
@@ -26,6 +33,7 @@ export class PulseBridge {
       this.path = (this.path + 1) % PATHS.length;
       response = await this.get();
     }
+    if (response.status === 404) throw new NoNodeDataError(this.opts.nodeId);
     if (response.status === 401) throw new TibberError("auth", "Bridge rejected the password");
     if (!response.ok) throw new TibberError("protocol", `Bridge answered HTTP ${response.status}`);
     const reading = readMeter(new Uint8Array(await response.arrayBuffer()));

@@ -6,7 +6,7 @@ import {
   type DeviceHandle,
   type TestResult,
 } from "@voltgate/sdk/worker";
-import { PulseBridge } from "./bridge.js";
+import { NoNodeDataError, PulseBridge } from "./bridge.js";
 import {
   liveHome,
   LIVE_HOMES_QUERY,
@@ -104,6 +104,8 @@ async function testBridge(bridge: PulseBridge): Promise<TestResult> {
       message: { key: "tibber.test.bridge", params: { power: Math.round(power ?? 0) } },
     };
   } catch (err) {
+    if (err instanceof NoNodeDataError)
+      return { ok: false, message: { key: "tibber.test.noNode", params: { node: err.nodeId } } };
     return failed(err);
   }
 }

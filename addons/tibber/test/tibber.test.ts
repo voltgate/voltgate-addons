@@ -259,4 +259,21 @@ describe("Tibber Pulse (lokal)", () => {
       message: { key: "tibber.test.auth" },
     });
   });
+
+  it("meldet einen Pulse ohne Daten mit Hinweis statt HTTP 404", async () => {
+    const bridge = await startFakeBridge({ offline: true });
+    fakes.push(bridge);
+    const { ctx, handle } = await local(bridge);
+    expect(await handle.test?.()).toEqual({
+      ok: false,
+      message: { key: "tibber.test.noNode", params: { node: 1 } },
+    });
+    expect(bridge.state.requests).toEqual(["/data.json?node_id=1", "/node_data.json?node_id=1"]);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    expect(ctx.statuses[0]).toMatchObject({
+      state: "error",
+      message: "Bridge has no data for node 1 – is the Pulse online?",
+    });
+  });
 });

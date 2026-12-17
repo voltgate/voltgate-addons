@@ -144,6 +144,8 @@ export interface FakeBridgeState extends MeterValues {
   corrupt: boolean;
   /** Neuere Firmware: nur `/node_data.json` */
   nodeData: boolean;
+  /** Pulse ohne Verbindung: jeder Pfad liefert 404 */
+  offline: boolean;
   requests: string[];
 }
 
@@ -157,7 +159,7 @@ export interface FakeBridge {
 export async function startFakeBridge(init: Partial<FakeBridgeState> = {}): Promise<FakeBridge> {
   const state: FakeBridgeState = {
     ...{ password: "AD56-54BA", energyImport: 12_345_678.9, energyExport: 1_234.5, power: 420 },
-    ...{ corrupt: false, nodeData: false, requests: [] },
+    ...{ corrupt: false, nodeData: false, offline: false, requests: [] },
     ...init,
   };
   const server = createServer((req, res) => bridge(state, req, res));
@@ -175,7 +177,7 @@ function bridge(state: FakeBridgeState, req: IncomingMessage, res: ServerRespons
   const expected = `Basic ${Buffer.from(`admin:${state.password}`).toString("base64")}`;
   if (req.headers.authorization !== expected) return void res.writeHead(401).end();
   const path = state.nodeData ? "/node_data.json" : "/data.json";
-  if (url.pathname !== path || url.searchParams.get("node_id") !== "1")
+  if (state.offline || url.pathname !== path || url.searchParams.get("node_id") !== "1")
     return void res.writeHead(404).end();
   const frame = smlFrame(state);
   if (state.corrupt) frame[20] = frame[20] ^ 0xff;
