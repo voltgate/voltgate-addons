@@ -32,7 +32,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
   - `forecast-solar` – `forecast-solar-plane`, `RequestScheduler` (≤ 10 Abfragen/h), Karte `forecast-solar-card` mit Quellenhinweis; Fake `test/fake-forecast-solar.ts`
   - `notify` – `notify-ntfy`, `notify-telegram`, `notify-webhook` (ohne Capabilities), Ereignis-Schalter je Kanal, Ruhezeit, Sprache; Fake `test/fake-receiver.ts`
   - `evcc-import` – Seite `evcc-import-page`: Upload der `evcc.db` (`permissions.upload` 2048 MB, `permissions.history: "write"`), Lesen mit `node:sqlite` (`src/evcc-db.ts`), Zuordnung `sources.ts`/`mapping.ts`, Umrechnung `convert.ts`, Import in Blöcken `importer.ts`, Ablauf `job.ts`; Testdatenbank `test/fixtures/evcc.db` aus `make-evcc-db.mjs` (`npm run fixture -w @voltgate/addon-evcc-import`)
-- `e2e/` – `helpers/fixtures.ts` (Fixture `voltgate`, `ADDONS_DIR`, `CONTROL`), `tests/` (`energy-devices`, `shelly-discovery`, `notify`, `evcc-import`); REST über `voltgate.api(page)` und `siteNode` aus `@voltgate/sdk/testing/playwright`
+- `e2e/` – `helpers/fixtures.ts` (Fixture `voltgate`, `ADDONS_DIR`, `CONTROL`), `tests/` (`energy-devices`, `shelly-discovery`, `notify`, `evcc-import`); REST über `voltgate.api(page)` aus `@voltgate/sdk/testing/playwright` (`createDevice`, `createAsset` für Geräte an Verbindungen, `setHouse`; ab voltgate 0.7.0)
 - `scripts/` – `sdk-pack.mjs`, `release.mjs`
 - `vendor/` – Tarballs von SDK, CLI und UI (von Prettier ausgenommen)
 - `THIRD_PARTY_NOTICES.md` – portierter Code und Vorlagen der Addons (tapo-Crate, evcc, pyess, go-e-API, …); gebündelte npm-Pakete listet `voltgate-addon build` je Addon in `dist/THIRD_PARTY_NOTICES.md`

@@ -1,6 +1,5 @@
 // evcc-Import über die Seite des Addons: Fixture hochladen, Zuordnung, Vorschau, Import, Historie
 import type { SessionList } from "@voltgate/sdk/schema";
-import { siteNode } from "@voltgate/sdk/testing/playwright";
 import { resolve } from "node:path";
 import { ADDONS_DIR, expect, test } from "../helpers/fixtures.js";
 
@@ -24,21 +23,10 @@ test("evcc-Import: Fixture hochladen, Zuordnung bestätigen, importieren, in der
     }),
   };
   await api.put("/api/v1/settings/system", { timezone: "Europe/Berlin" });
-  const node = (
-    id: string,
-    name: string,
-    type: "grid" | "consumer",
-    device: string,
-    cap: string,
-  ) => ({
-    ...siteNode(id, type, device, cap),
-    name,
-  });
-  await api.setSite([
-    node("netz", "Netz", "grid", ids.grid, "meter.power@1"),
-    node("garage", "Garage", "consumer", ids.garage, "charger@1"),
-    node("heizstab", "Heizstab", "consumer", ids.heater, "switch@1"),
-  ]);
+  // Geräte an den Verbindungen (voltgate ab 0.7.0); die Kennung folgt dem Namen
+  await api.createAsset({ device: ids.grid, function: "grid", name: "Netz" });
+  await api.createAsset({ device: ids.garage, function: "consumer", name: "Garage" });
+  await api.createAsset({ device: ids.heater, function: "consumer", name: "Heizstab" });
 
   // `voltgate-addon dev` hat das Addon mit beiden Berechtigungen installiert und aktiviert
   // (Seite des Addons unter „Addons“, voltgate ab 0.6.0)

@@ -1,7 +1,6 @@
 // Benachrichtigung per Webhook: Die Wallbox des Simulators lädt im Modus „An“, nach dem Abstecken meldet
 // der Webhook das Ende der Sitzung (`session.ended`, Standard eingeschaltet)
 import type { ConsumerDetail } from "@voltgate/sdk/schema";
-import { siteNode } from "@voltgate/sdk/testing/playwright";
 import { startFakeReceiver, type FakeReceiver } from "../../addons/notify/test/fake-receiver.js";
 import { CONTROL, expect, test } from "../helpers/fixtures.js";
 
@@ -26,14 +25,23 @@ test("Webhook: Ende der Ladesitzung wird gemeldet", async ({ page, voltgate }) =
     name: "Webhook",
     config: { url: webhook },
   });
-  const grid = await api.createDevice({ type: "sim-grid", name: "Netzzähler" });
-  const house = await api.createDevice({ type: "sim-house", name: "Hauslast" });
-  const wallbox = await api.createDevice({ type: "sim-charger", name: "Wallbox" });
-  await api.setSite([
-    siteNode("netz", "grid", grid, "meter.power@1"),
-    siteNode("haus", "consumer", house, "meter.power@1"),
-    siteNode("wallbox", "consumer", wallbox, "charger@1"),
-  ]);
+  await api.createAsset({
+    device: { type: "sim-grid", name: "Netzzähler" },
+    function: "grid",
+    name: "Netz",
+  });
+  await api.createAsset({
+    device: { type: "sim-house", name: "Hauslast" },
+    function: "consumer",
+    name: "Haus",
+  });
+  // Geräte-Modell ab voltgate 0.7.0: geschaltet wird nur mit „Schalten erlauben“
+  const { device: wallbox } = await api.createAsset({
+    device: { type: "sim-charger", name: "Wallbox" },
+    function: "consumer",
+    name: "Wallbox",
+    switchable: true,
+  });
   await api.put("/api/v1/control/settings", CONTROL);
 
   // Modus „An“: die Wallbox lädt aus dem Netz

@@ -1,7 +1,7 @@
 // go-e, LG ESS und Tibber gemeinsam gegen ihre HTTP-Fakes: Regelung der Wallbox, Bilanz in der Übersicht,
 // Preiskarte von Tibber
 import type { Page } from "@playwright/test";
-import { siteNode, type StartedVoltgate } from "@voltgate/sdk/testing/playwright";
+import type { StartedVoltgate } from "@voltgate/sdk/testing/playwright";
 import { startFakeGoe, type FakeGoe } from "../../addons/goe/test/fake-goe.js";
 import { startFakeEss, type FakeEss } from "../../addons/lg-ess/test/fake-lg-ess.js";
 import {
@@ -91,12 +91,16 @@ async function plant(page: Page, voltgate: StartedVoltgate, f: Fakes): Promise<v
     ...{ addon: "tibber", type: "tibber-tariff", name: "Tarif" },
     config: { token: f.tibber.state.token, apiUrl: f.tibber.url },
   });
-  await api.setSite([
-    siteNode("netz", "grid", ids.grid, "meter.power@1"),
-    siteNode("pv", "producer", ids.ess, "meter.power@1"),
-    siteNode("speicher", "storage", ids.ess, "battery@1"),
-    siteNode("wallbox", "consumer", ids.goe, "charger@1"),
-  ]);
+  // Geräte an den Verbindungen (voltgate ab 0.7.0); das LG ESS trägt PV und Speicher
+  await api.createAsset({ device: ids.grid, function: "grid", name: "Netz" });
+  await api.createAsset({ device: ids.ess, function: "producer", name: "PV" });
+  await api.createAsset({ device: ids.ess, function: "storage", name: "Speicher" });
+  await api.createAsset({
+    device: ids.goe,
+    function: "consumer",
+    name: "Wallbox",
+    switchable: true,
+  });
   await api.put("/api/v1/control/settings", CONTROL);
 }
 

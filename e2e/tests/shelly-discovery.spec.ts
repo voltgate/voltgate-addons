@@ -1,7 +1,8 @@
-// Inbox „Gefunden im Netzwerk“ mit Shelly: Treffer aus einer mDNS-Datei, Erkennung über das Addon,
-// Hinzufügen aus dem vorausgefüllten Dialog, danach schaltet die Regelung die Steckdose
+// „Gefunden im Netzwerk“ mit Shelly: Treffer aus einer mDNS-Datei, Erkennung über das Addon, dann
+// „Gerät hinzufügen“ in drei Schritten (Fund, Verbindung mit Test, Einordnen); danach schaltet die
+// Regelung die Steckdose
 import type { Page } from "@playwright/test";
-import { siteNode, type StartedVoltgate } from "@voltgate/sdk/testing/playwright";
+import type { StartedVoltgate } from "@voltgate/sdk/testing/playwright";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,61 +36,73 @@ function announce(shelly: FakeShelly): void {
   writeFileSync(MDNS_FILE, JSON.stringify({ services: [service] }));
 }
 
-/** Netz, PV (8 kWp) und Haus aus dem Simulator, dazu die Shelly-Steckdose als Verbraucher */
-async function plant(page: Page, voltgate: StartedVoltgate, shelly: string): Promise<void> {
+/** Netz, PV (8 kWp) und Haus aus dem Simulator; der Heizstab mit Nennleistung */
+async function plant(page: Page, voltgate: StartedVoltgate): Promise<void> {
   const api = voltgate.api(page);
-  const grid = await api.createDevice({ type: "sim-grid", name: "Netzzähler" });
-  const pv = await api.createDevice({ type: "sim-pv", name: "Dach", config: { kwp: 8 } });
-  const house = await api.createDevice({ type: "sim-house", name: "Hauslast" });
-  await api.setSite([
-    siteNode("netz", "grid", grid, "meter.power@1"),
-    siteNode("pv", "producer", pv, "meter.power@1"),
-    siteNode("haus", "consumer", house, "meter.power@1"),
-    siteNode("heizstab", "consumer", shelly, "switch@1"),
-  ]);
+  const sim = (type: string, name: string, config = {}) => ({ type, name, config });
+  await api.createAsset({ device: sim("sim-grid", "Netzzähler"), function: "grid", name: "Netz" });
+  await api.createAsset({
+    device: sim("sim-pv", "Dach", { kwp: 8 }),
+    function: "producer",
+    name: "PV",
+  });
+  await api.createAsset({
+    device: sim("sim-house", "Hauslast"),
+    function: "consumer",
+    name: "Haus",
+  });
   await api.put("/api/v1/consumers/heizstab", { settings: { nominalPower: 1500 } });
   await api.put("/api/v1/control/settings", CONTROL);
 }
 
-test("Discovery: Shelly aus der Inbox hinzufügen, die Regelung schaltet ihn", async ({
+test("Discovery: Shelly in drei Schritten hinzufügen, die Regelung schaltet ihn", async ({
   page,
   voltgate,
 }) => {
   fake = await startFakeShelly({ gen: 2, load: 1500 });
   announce(fake);
-  await voltgate.login(page, "#/devices");
+  await voltgate.login(page, "#/devices/new");
 
-  // Suchen: der Treffer kommt aus der mDNS-Datei, das Shelly-Addon erkennt ihn über GET /shelly
-  const inbox = page.locator("voltgate-device-inbox");
-  await inbox.getByRole("button", { name: "Suchen" }).click();
-  const entry = inbox.locator("li[data-entry]");
+  // Schritt 1, Suchen: der Treffer kommt aus der mDNS-Datei, das Shelly-Addon erkennt ihn über GET /shelly
+  const dialog = page.getByRole("dialog", { name: "Gerät hinzufügen" });
+  const found = dialog.getByTestId("found");
+  await found.getByRole("button", { name: "Suchen" }).click();
+  const entry = found.locator("[data-entry]");
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText("Fake Plug");
-  await expect(entry).toContainText("Shelly-Schalter");
+  await expect(entry).toContainText(`${fake.host} · Addon Shelly`);
   await expect(entry).toContainText("S3PL-00112EU · 2 · 1.4.4");
 
-  // Hinzufügen öffnet den Dialog vorausgefüllt
+  // Schritt 2 vorbelegt: Name ändern, Verbindung testen, weiter
   await entry.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(dialog.getByTestId("connection-form")).toContainText("Shelly-Schalter");
   await expect(page.getByLabel("Name")).toHaveValue("Fake Plug");
   await page.getByLabel("Name").fill("Heizstab");
-  await page.getByRole("button", { name: "Verbindung testen" }).click();
-  await expect(page.getByTestId("test-result")).toHaveText(
+  await dialog.getByRole("button", { name: "Verbindung testen" }).click();
+  await expect(dialog.getByTestId("test-result")).toHaveText(
     "Shelly PlugSG3 erreicht, Gen 2, Firmware 1.4.4",
   );
-  await page.getByRole("button", { name: "Speichern" }).click();
-  const power = page.locator("[data-capability='meter.power@1'] [data-key=power] voltgate-value");
-  await expect(power).toBeVisible();
+  await dialog.getByRole("button", { name: "Weiter" }).click();
 
-  // Das angelegte Gerät verschwindet aus der Inbox
-  await page.getByRole("button", { name: "Zurück" }).click();
-  await expect(inbox.getByText("Keine neuen Geräte gefunden.")).toBeVisible();
-
-  // Als Verbraucher in der Anlage: bei Überschuss schaltet die Regelung die Steckdose ein
+  // Schritt 3: als schaltbarer Verbraucher einordnen, danach die Seite des Geräts
+  const form = dialog.getByTestId("asset-form");
+  await expect(form).toContainText("Shelly PlugSG3 erreicht");
+  await form.getByRole("radio", { name: "Verbraucher" }).click();
+  await form.getByRole("switch", { name: "Schalten erlauben" }).click();
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  await expect(page).toHaveURL(/#\/devices\/heizstab$/);
   const { devices } = await voltgate
     .api(page)
     .get<{ devices: { id: string; addon: string }[] }>("/api/v1/devices");
   expect(devices.find((device) => device.addon === "shelly")?.id).toBe("heizstab");
-  await plant(page, voltgate, "heizstab");
+
+  // In der Liste eingeordnet, der Hinweis auf neue Geräte ist weg
+  await page.getByRole("link", { name: "Geräte" }).first().click();
+  await expect(page.locator("[data-asset=heizstab]")).toBeVisible();
+  await expect(page.getByTestId("discovery-banner")).toHaveCount(0);
+
+  // Als Verbraucher in der Anlage: bei Überschuss schaltet die Regelung die Steckdose ein
+  await plant(page, voltgate);
   await expect.poll(() => fake?.state.on, { timeout: 20_000 }).toBe(true);
   expect(fake.state.requests).toContain("Switch.Set");
 });
