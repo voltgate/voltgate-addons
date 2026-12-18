@@ -14,7 +14,8 @@ afterEach(async () => {
 
 async function deviceFor(options: FakeGoeOptions = {}) {
   fake = await startFakeGoe(options);
-  const ctx = createTestDeviceContext({ type: "goe-charger" });
+  const provides = ["charger@1", "charger.phases@1", "meter.power@1"];
+  const ctx = createTestDeviceContext({ type: "goe-charger", provides });
   const handle = await goeCharger.create(ctx, { host: fake.host, port: fake.port });
   return { ctx, handle, fake };
 }
@@ -26,6 +27,25 @@ async function settle(ctx: ReturnType<typeof createTestDeviceContext>, count = 1
     await flushPromises();
   }
 }
+
+describe("go-e: Erkennung", () => {
+  it("meldet Phasen nur mit charger.phases@1 in ctx.provides", async () => {
+    fake = await startFakeGoe();
+    const ctx = createTestDeviceContext({ provides: ["charger@1", "meter.power@1"] });
+    const handle = await goeCharger.create(ctx, { host: fake.host, port: fake.port });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("charger@1")).not.toEqual({});
+    expect(ctx.published.some((entry) => entry.capability === "charger.phases@1")).toBe(false);
+    expect(await testConnection(new GoeClient({ host: fake.host, port: fake.port }))).toMatchObject(
+      {
+        provides: ["charger@1", "charger.phases@1", "meter.power@1"],
+        model: "go-eCharger",
+      },
+    );
+    await handle.stop?.();
+  });
+});
 
 describe("go-e: Abbildung der Schlüssel", () => {
   it("bildet car auf den Ladestatus ab", () => {
@@ -124,9 +144,13 @@ describe("go-e: Gerät am Fake", () => {
     await settle(ctx);
     expect(ctx.published.some((entry) => entry.capability === "charger.phases@1")).toBe(false);
     const client = new GoeClient({ host: fake.host, port: fake.port });
-    expect((await testConnection(client)).message).toEqual({
-      key: "goe.test.okFixedPhases",
-      params: { model: "go-eCharger", serial: "123456", fw: "56.8" },
+    expect(await testConnection(client)).toMatchObject({
+      message: {
+        key: "goe.test.okFixedPhases",
+        params: { model: "go-eCharger", serial: "123456", fw: "56.8" },
+      },
+      provides: ["charger@1", "meter.power@1"],
+      model: "go-eCharger",
     });
     await handle.stop?.();
     await fake.close();

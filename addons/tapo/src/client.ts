@@ -71,13 +71,15 @@ export class TapoClient {
     return this.protocolName;
   }
 
-  getState(): Promise<DeviceState> {
+  /** `withMeter` = `false`: ohne `get_energy_usage` (Verbindung ohne `meter.power@1`) */
+  getState(withMeter = true): Promise<DeviceState> {
     return this.run(async () => {
       const info = await this.call("get_device_info");
       if (typeof info.device_on !== "boolean") {
         throw new DeviceError("get_device_info without device_on");
       }
-      return { on: info.device_on, ...(await this.readPower()) };
+      const power = withMeter ? await this.readPower() : { power: null, hasMeter: false };
+      return { on: info.device_on, ...power };
     });
   }
 

@@ -18,13 +18,19 @@ afterEach(async () => {
 
 type Ctx = ReturnType<typeof createTestDeviceContext>;
 
+/** Wie nach dem Test mit Steuerung (bzw. nach der Übernahme der alten Typen) */
+const PROVIDES = {
+  ess: ["meter.power@1", "battery@1", "battery.control@1"],
+  grid: ["meter.power@1"],
+};
+
 async function setup(options: FakeEssOptions, config: Partial<EssConfig> = {}) {
   fake = await startFakeEss(options);
   const clock = new FakeClock();
   const base = { host: fake.host, port: fake.port, password: fake.password, ...config };
-  const create = async (type: "ess" | "grid", id = type) => {
-    const ctx = createTestDeviceContext({ id, clock });
-    const deviceType = type === "grid" ? essGrid : essDevice(options.model);
+  const create = async (type: "ess" | "grid", id = type, provides = PROVIDES[type]) => {
+    const ctx = createTestDeviceContext({ id, clock, provides });
+    const deviceType = type === "grid" ? essGrid : essDevice;
     const handle = await deviceType.create(ctx, base);
     handles.push(handle);
     return { ctx, handle };
@@ -178,29 +184,48 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     await expect(
       handle.command?.("battery.control@1", "setMode", { mode: "hold" }),
     ).rejects.toThrow(/7430/);
-    expect(await handle.test?.()).toMatchObject({
+    expect(await handle.test?.()).toEqual({
       ok: true,
-      message: { key: "lg-ess.test.okNoControl", params: { firmware: "10.10.7429" } },
+      message: {
+        key: "lg-ess.test.okNoControl",
+        params: { firmware: "10.10.7429", model: "LG ESS Home 15" },
+      },
+      provides: ["meter.power@1", "battery@1"],
+      model: "LG ESS Home 15",
+      details: expect.objectContaining({ controllable: false }) as unknown,
     });
   });
 
-  it("meldet im Test ein falsches Modell und ein falsches Passwort", async () => {
-    const { create } = await setup({ model: "home-15" });
-    const wrongModel = await essDevice("home-8-10").create(createTestDeviceContext(), {
-      host: fake!.host,
-      port: fake!.port,
-      password: fake!.password,
-    });
-    handles.push(wrongModel);
-    expect(await wrongModel.test?.()).toMatchObject({
-      ok: false,
-      message: { key: "lg-ess.test.model" },
-    });
+  it("steuert ohne battery.control@1 in ctx.provides nicht, auch mit passender Firmware", async () => {
+    const { create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess", "ess", ["meter.power@1", "battery@1"]);
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000 });
+    expect(ctx.published.some((p) => p.capability === "battery.control@1")).toBe(false);
+    await expect(
+      handle.command?.("battery.control@1", "setMode", { mode: "hold" }),
+    ).rejects.toThrow(/7430/);
+  });
+
+  it.each([
+    ["home-8-10", "LG ESS Home 8/10"],
+    ["home-15", "LG ESS Home 15"],
+  ] as const)("erkennt im Test %s mit einem Typ", async (model, name) => {
+    const { create } = await setup({ model });
+    const { handle } = await create("ess");
+    expect(await handle.test?.()).toMatchObject({ ok: true, provides: PROVIDES.ess, model: name });
     const grid = await create("grid");
     expect(await grid.handle.test?.()).toMatchObject({
       ok: true,
       message: { key: "lg-ess.test.ok" },
+      provides: PROVIDES.grid,
+      model: "LG ESS",
     });
+  });
+
+  it("meldet im Test ein falsches Passwort", async () => {
+    await setup({ model: "home-15" });
     const badPassword = await essGrid.create(createTestDeviceContext(), {
       ...{ host: fake!.host, port: fake!.port },
       password: "x",
@@ -222,13 +247,13 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
 });
 
 describe("LG ESS: Discovery", () => {
-  it("erkennt _pmsctrl._tcp als Home 8/10 mit Host", () => {
+  it("erkennt _pmsctrl._tcp als ESS mit Host", () => {
     const service = {
       ...{ name: "LGE_ESS-ABC", type: "_pmsctrl._tcp", host: "ess.local" },
       ...{ addresses: ["192.168.1.40"], port: 443, txt: {} },
     };
     expect(identify(service)).toEqual({
-      type: "lg-ess-home-8-10",
+      type: "lg-ess",
       name: "LGE_ESS-ABC",
       host: "192.168.1.40",
       config: { host: "192.168.1.40" },

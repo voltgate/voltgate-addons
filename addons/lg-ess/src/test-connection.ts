@@ -1,4 +1,4 @@
-// „Verbindung testen“: Firmware (`pms_version`), Steuerbarkeit der Batterie und eine Abfrage
+// „Verbindung testen“: Firmware (`pms_version`), Modell, Steuerbarkeit der Batterie und eine Abfrage
 import type { TestResult } from "@voltgate/sdk/worker";
 import type { EssConnection } from "./connection.js";
 import { EssError } from "./http.js";
@@ -11,23 +11,43 @@ import {
   type EssModel,
 } from "./readings.js";
 
-/** `model` `null`: Modell aus der Antwort erkennen (Netzzähler) */
+/** `ess`: PV und Batterie; `grid`: Netzzähler */
+export type EssPart = "ess" | "grid";
+
+const MODEL_NAMES: Record<EssModel, string> = {
+  "home-8-10": "LG ESS Home 8/10",
+  "home-15": "LG ESS Home 15",
+};
+
+/** Was die Verbindung kann: `battery.control@1` erst ab PMS-Build 7430 */
+export function essProvides(part: EssPart, controllable: boolean): string[] {
+  if (part === "grid") return ["meter.power@1"];
+  return ["meter.power@1", "battery@1", ...(controllable ? ["battery.control@1"] : [])];
+}
+
 export async function testConnection(
   connection: EssConnection,
-  model: EssModel | null,
+  part: EssPart,
 ): Promise<TestResult> {
   try {
     const firmware = pmsVersionOf(await connection.systemInfo());
-    const body = await connection.home();
-    const reading = parseHome(model ?? detectModel(body), body);
-    const controllable = (firmwareBuild(firmware) ?? 0) >= CONTROL_MIN_BUILD;
-    const key = controllable ? "lg-ess.test.ok" : "lg-ess.test.okNoControl";
-    const details = { firmware, controllable, model: model ?? detectModel(body), reading };
-    return { ok: true, message: { key, params: { firmware } }, details };
+    return resultOf(part, firmware, await connection.home());
   } catch (err) {
     const kind = err instanceof EssError ? err.kind : "network";
-    const key = kind === "auth" || kind === "model" ? kind : "failed";
+    const key = kind === "auth" ? kind : "failed";
     const error = err instanceof Error ? err.message : String(err);
     return { ok: false, message: { key: `lg-ess.test.${key}`, params: { error } } };
   }
+}
+
+/** Erfolgreicher Test: Modell aus den Feldern, Steuerung nach Firmware-Build */
+function resultOf(part: EssPart, firmware: string, body: unknown): TestResult {
+  const model = detectModel(body);
+  const reading = parseHome(model, body);
+  const controllable = (firmwareBuild(firmware) ?? 0) >= CONTROL_MIN_BUILD;
+  const key = controllable ? "lg-ess.test.ok" : "lg-ess.test.okNoControl";
+  const name = part === "grid" ? "LG ESS" : MODEL_NAMES[model];
+  const details = { firmware, controllable, model, reading };
+  const message = { key, params: { firmware, model: MODEL_NAMES[model] } };
+  return { ok: true, message, provides: essProvides(part, controllable), model: name, details };
 }

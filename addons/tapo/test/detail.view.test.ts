@@ -1,4 +1,5 @@
 import type { DeviceInfo } from "@voltgate/sdk/schema";
+import { createViewContext } from "@voltgate/sdk/testing";
 import type { ViewContext } from "@voltgate/sdk/view";
 import { describe, expect, it, vi } from "vitest";
 import "../src/views/detail.js";
@@ -7,12 +8,13 @@ import type { TapoDeviceDetail } from "../src/views/detail.js";
 function device(addon: string, id = "keller"): DeviceInfo {
   return {
     ...{ id, addon, type: "tapo-plug", name: "Keller", enabled: true, created: 0 },
-    ...{ provides: ["switch@1"], status: { state: "ok", message: null } },
+    ...{ provides: ["switch@1"], model: null, status: { state: "ok", message: null } },
   };
 }
 
 function context(api: ViewContext["api"]): ViewContext {
   return {
+    ...createViewContext({ addon: "tapo" }),
     addon: { id: "tapo", settings: {} },
     subscribe: () => () => undefined,
     api,

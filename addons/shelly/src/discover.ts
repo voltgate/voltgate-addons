@@ -1,11 +1,7 @@
 // Discovery über mDNS `_shelly._tcp` (Gen2+): `GET /shelly` liefert Modell, MAC und Firmware
 import type { DiscoveredDevice, MdnsService } from "@voltgate/sdk/worker";
-import { ShellyClient, type ShellyInfo } from "./client.js";
-
-/** Reine Messgeräte: EM (Pro 3EM), EM1 (Pro EM, EM Gen3), PM1 (Plus PM Mini) */
-export function isMeter(info: Pick<ShellyInfo, "app">): boolean {
-  return /EM|PMMini/.test(info.app);
-}
+import { ShellyClient } from "./client.js";
+import { modelName } from "./detect.js";
 
 export async function identify(service: MdnsService): Promise<DiscoveredDevice | null> {
   const host = service.addresses[0];
@@ -14,8 +10,9 @@ export async function identify(service: MdnsService): Promise<DiscoveredDevice |
   const client = new ShellyClient({ host, port, user: "admin", password: "" });
   const info = await client.deviceInfo();
   return {
-    type: isMeter(info) ? "shelly-meter" : "shelly",
-    name: info.name ?? `Shelly ${info.app}`,
+    // Ein Typ für alle Shellys; was das Gerät kann, erkennt der Verbindungstest
+    type: "shelly",
+    name: info.name ?? modelName(info),
     host,
     mac: info.mac,
     config: { host, port },

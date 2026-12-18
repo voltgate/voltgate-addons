@@ -1,5 +1,14 @@
 # Release-Hinweise
 
+## 2.0.0 (2026-12-18)
+
+- Ein Gerätetyp „Tibber Pulse“ für beide Zugänge: Unter „Verbindung“ wählst du die Bridge im
+  Heimnetz (empfohlen) oder die Tibber-Cloud; das Formular zeigt nur die Felder dazu. Der Test
+  erkennt den Pulse als Netzzähler und zeigt das Modell
+- Bestehende Geräte „Tibber Pulse (Cloud)“ und „Tibber Pulse (lokal)“ werden beim Update übernommen
+- Über die Cloud gilt ein Wert jetzt nach 30 s statt nach 60 s als veraltet, wie über die Bridge
+- Braucht voltgate 0.10.0
+
 ## 1.1.0 (2026-12-18)
 
 - Neue Karte „Strompreis · Tibber“ in der Übersicht: der Preis jetzt groß, darunter die günstigste

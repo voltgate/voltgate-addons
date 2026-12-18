@@ -13,9 +13,11 @@ afterEach(async () => {
 
 type Ctx = ReturnType<typeof createTestDeviceContext>;
 
+const BOTH = ["switch@1", "meter.power@1"];
+
 async function plugFor(
   options: FakeTapoOptions,
-  ctx: Ctx = createTestDeviceContext({ id: "keller" }),
+  ctx: Ctx = createTestDeviceContext({ id: "keller", provides: BOTH }),
 ) {
   fake = await startFakeTapo(options);
   const config = {
@@ -61,7 +63,26 @@ describe("Tapo über KLAP", () => {
         params: { model: "P110", protocol: "KLAP", firmware: "1.4.8" },
       },
       details: { name: "Steckdose Keller" },
+      provides: BOTH,
+      model: "Tapo P110",
     });
+  });
+
+  it("erkennt eine P100 ohne Messung und fragt dann keine Leistung ab", async () => {
+    const ctx = createTestDeviceContext({ id: "keller", provides: ["switch@1"] });
+    const { handle, fake } = await plugFor({ protocol: "KLAP", model: "P100" }, ctx);
+    expect(await handle.test?.()).toMatchObject({
+      ok: true,
+      provides: ["switch@1"],
+      model: "Tapo P100",
+    });
+    fake.state.calls.length = 0;
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("switch@1")).toEqual({ on: false });
+    expect(ctx.latest("meter.power@1")).toEqual({});
+    expect(fake.state.calls).not.toContain("get_energy_usage");
+    await handle.stop?.();
   });
 
   it("meldet ein falsches Passwort", async () => {

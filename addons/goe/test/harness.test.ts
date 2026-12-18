@@ -29,6 +29,17 @@ describe("go-e im Worker-Harness", () => {
     expect(harness.problems).toEqual([]);
   });
 
+  it("liefert beim Test provides und model ohne Probleme", async () => {
+    fake = await startFakeGoe({ phaseSwitch: false });
+    harness = await createWorkerHarness(ADDON);
+    expect(await harness.test("goe-charger", { host: fake.host, port: fake.port })).toMatchObject({
+      ok: true,
+      provides: ["charger@1", "meter.power@1"],
+      model: "go-eCharger",
+    });
+    expect(harness.problems).toEqual([]);
+  });
+
   it("prüft die Config wie der Core", async () => {
     harness = await createWorkerHarness(ADDON);
     await expect(harness.device("goe-charger", {})).rejects.toMatchObject({

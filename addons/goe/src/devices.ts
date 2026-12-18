@@ -1,4 +1,5 @@
-// Gerätetyp `goe-charger`: Freigabe (`frc`), Ladestrom (`amp`), Phasen (`psm`) und Zähler
+// Gerätetyp `goe-charger`: Freigabe (`frc`), Ladestrom (`amp`), Phasen (`psm`, nur wenn der Test
+// sie erkannt hat) und Zähler
 import {
   polledDevice,
   type DeviceContext,
@@ -25,7 +26,8 @@ export function clientOf(config: GoeConfig): GoeClient {
 export const goeCharger: DeviceType<GoeConfig> = {
   create(ctx, config) {
     const client = clientOf(config);
-    const poll = async () => publish(ctx, await client.status(STATUS_KEYS));
+    const phases = ctx.provides.includes(PHASES);
+    const poll = async () => publish(ctx, await client.status(STATUS_KEYS), phases);
     const intervalMs = (config.pollInterval ?? DEFAULT_POLL_S) * 1000;
     return polledDevice(ctx, intervalMs, poll, (refresh) => ({
       command: async (capability, name, args) => {
@@ -37,11 +39,14 @@ export const goeCharger: DeviceType<GoeConfig> = {
   },
 };
 
-function publish(ctx: DeviceContext, status: Record<string, unknown>): void {
+const PHASES = "charger.phases@1";
+
+/** `phases` = `false`: Verbindung ohne `charger.phases@1` (keine Umschaltung erkannt) */
+function publish(ctx: DeviceContext, status: Record<string, unknown>, phases: boolean): void {
   const reading = parseStatus(status);
   ctx.publish("charger@1", reading.charger);
   ctx.publish("meter.power@1", reading.meter);
-  if (reading.phases !== null) ctx.publish("charger.phases@1", { phases: reading.phases });
+  if (phases && reading.phases !== null) ctx.publish(PHASES, { phases: reading.phases });
 }
 
 /** Befehl → Schlüssel für `/api/set`; `amp` ist ganzzahlig (uint8) */
@@ -66,7 +71,10 @@ export async function testConnection(client: GoeClient): Promise<TestResult> {
     const switchable = typeof info.psm === "number";
     const params = { model: text(info.typ), serial: text(info.sse), fw: text(info.fwv) };
     const key = switchable ? "goe.test.ok" : "goe.test.okFixedPhases";
-    return { ok: true, message: { key, params }, details: { ...params, switchable, reading } };
+    const provides = ["charger@1", ...(switchable ? [PHASES] : []), "meter.power@1"];
+    const model = (typeof info.typ === "string" && info.typ.trim()) || "go-eCharger";
+    const details = { ...params, switchable, reading };
+    return { ok: true, message: { key, params }, provides, model: model.slice(0, 80), details };
   } catch (err) {
     const key = err instanceof GoeError && err.kind === "api" ? "apiOff" : "failed";
     const error = err instanceof Error ? err.message : String(err);

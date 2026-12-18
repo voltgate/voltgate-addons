@@ -1,4 +1,5 @@
-// Gerätetyp `tapo-plug`: Schalten und Leistung (P110/P115); das erkannte Protokoll liegt im KV
+// Gerätetyp `tapo-plug`: Schalten (P100/P105) und Leistung (P110/P115), erkannt beim Test; das
+// erkannte Protokoll liegt im KV
 import {
   polledDevice,
   type DeviceContext,
@@ -54,8 +55,9 @@ function rememberProtocol(ctx: DeviceContext, protocol: ProtocolName): void {
 export const tapoPlug: DeviceType<TapoConfig> = {
   async create(ctx, config) {
     const client = await clientOf(ctx, config);
+    const measures = ctx.provides.includes("meter.power@1");
     const poll = async () => {
-      const state = await client.getState();
+      const state = await client.getState(measures);
       ctx.publish("switch@1", { on: state.on });
       if (state.power !== null) ctx.publish("meter.power@1", { power: state.power });
     };
@@ -70,13 +72,22 @@ export const tapoPlug: DeviceType<TapoConfig> = {
   },
 };
 
-/** „Verbindung testen“: Modell, Firmware und Protokoll; Fehler sind das erwartete Ergebnis */
+/** Klartext-Modell: `P110` → „Tapo P110“, höchstens 80 Zeichen */
+export function modelName(model: string): string {
+  return (model.startsWith("Tapo") ? model : `Tapo ${model}`).slice(0, 80);
+}
+
+/** „Verbindung testen“: Modell, Firmware, Protokoll und ob die Steckdose misst */
 export async function testConnection(client: TapoClient): Promise<TestResult> {
   try {
     const info = await client.deviceInfo();
+    const { hasMeter } = await client.getState();
     const protocol = client.protocol ?? "?";
     const params = { model: info.model, protocol, firmware: info.firmware };
-    return { ok: true, message: { key: "tapo.test.ok", params }, details: { ...info, protocol } };
+    const provides = hasMeter ? ["switch@1", "meter.power@1"] : ["switch@1"];
+    const message = { key: "tapo.test.ok", params };
+    const model = modelName(info.model);
+    return { ok: true, message, provides, model, details: { ...info, protocol } };
   } catch (err) {
     const key = err instanceof DeviceError && err.kind === "auth" ? "auth" : "failed";
     return {

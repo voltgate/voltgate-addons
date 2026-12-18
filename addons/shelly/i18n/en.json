@@ -1,9 +1,11 @@
 {
   "name": "Shelly",
-  "description": "Shelly switches and meters (Gen1 and Gen2+), found via mDNS",
+  "description": "Shelly plugs, relays and meters (Gen 1–4), found via mDNS",
   "type": {
-    "shelly": "Shelly switch",
-    "shelly-meter": "Shelly meter"
+    "shelly": "Shelly"
+  },
+  "typeHelp": {
+    "shelly": "Plugs, relays and meters (Gen 1–4); the test detects what the device can do."
   },
   "field": {
     "host": "Host",
@@ -17,10 +19,12 @@
   "help": {
     "password": "Only needed if authentication is enabled on the device (Gen2+: user admin)",
     "user": "Gen1 devices only; Gen2+ always uses admin",
-    "standbyPower": "Power up to this value counts as 0 W"
+    "standbyPower": "Power up to this value counts as 0 W; only for devices with a switch"
   },
   "test": {
-    "ok": "Shelly {model} reached, Gen {gen}, firmware {fw}",
+    "ok": "{model} reached · channels: {channels} · Gen {gen} · firmware {fw}",
+    "channel": "Channel {channel} does not exist, the device has {channels}.",
+    "unsupported": "The device has neither a switch nor a meter.",
     "auth": "Authentication rejected: {error}",
     "failed": "Shelly not reachable: {error}"
   }

@@ -1,4 +1,4 @@
-// Gerätetypen `shelly` (Schalter mit Messung) und `shelly-meter` (nur Messung)
+// Gerätetyp `shelly`: Steckdosen, Relais und Zähler; Fähigkeiten aus dem Verbindungstest
 import {
   polledDevice,
   type DeviceContext,
@@ -7,6 +7,7 @@ import {
   type TestResult,
 } from "@voltgate/sdk/worker";
 import { ShellyClient, ShellyError, type ShellyInfo } from "./client.js";
+import { detect, METER, SWITCH, type Detected, type DetectError } from "./detect.js";
 import {
   readMeter,
   readSwitch,
@@ -48,42 +49,50 @@ function polled(
   return polledDevice(ctx, (config.pollInterval ?? DEFAULT_POLL_S) * 1000, poll, extras);
 }
 
-export const shellySwitch: DeviceType<ShellyConfig> = {
+/** Ein Typ für Steckdosen, Relais und Zähler; was die Verbindung kann, steht in `ctx.provides` */
+export const shelly: DeviceType<ShellyConfig> = {
   create(ctx, config) {
     const client = clientOf(config);
     const channel = config.channel ?? 0;
+    const test = () => testConnection(client, channel);
+    if (!ctx.provides.includes(SWITCH)) return meterDevice(ctx, config, client, test);
     const standby = config.standbyPower ?? 0;
-    const read = () => readSwitch(client, channel);
-    const poll = async () => publishSwitch(ctx, await read(), standby);
+    const measures = ctx.provides.includes(METER);
+    const poll = async () =>
+      publishSwitch(ctx, await readSwitch(client, channel), measures ? standby : null);
     return polled(ctx, config, poll, (refresh) => ({
       command: async (_capability, _name, args) => {
         await setSwitch(client, channel, args.on === true);
         await refresh();
       },
-      test: () => testConnection(client, read),
+      test,
     }));
   },
 };
 
-export const shellyMeter: DeviceType<ShellyConfig> = {
-  create(ctx, config) {
-    const client = clientOf(config);
-    const read = () => readMeter(client, config.channel ?? 0);
-    const poll = async () => publishMeter(ctx, await read());
-    return polled(ctx, config, poll, () => ({ test: () => testConnection(client, read) }));
-  },
-};
+/** Nur messen (Zähler oder Schalter ohne `switch@1`): ruft nie `Switch.GetStatus` */
+function meterDevice(
+  ctx: DeviceContext,
+  config: ShellyConfig,
+  client: ShellyClient,
+  test: () => Promise<TestResult>,
+) {
+  const read = () => readMeter(client, config.channel ?? 0);
+  const poll = async () => publishMeter(ctx, await read());
+  return polled(ctx, config, poll, () => ({ test }));
+}
 
-function publishSwitch(ctx: DeviceContext, reading: SwitchReading, standby: number): void {
-  ctx.publish("switch@1", { on: reading.on });
-  if (reading.power === null) return;
+/** `standby` = `null`: die Verbindung misst nicht (kein `meter.power@1`) */
+function publishSwitch(ctx: DeviceContext, reading: SwitchReading, standby: number | null): void {
+  ctx.publish(SWITCH, { on: reading.on });
+  if (reading.power === null || standby === null) return;
   const power = reading.power <= standby ? 0 : reading.power;
-  ctx.publish("meter.power@1", { power, ...defined({ energyImport: reading.energy }) });
+  ctx.publish(METER, { power, ...defined({ energyImport: reading.energy }) });
 }
 
 function publishMeter(ctx: DeviceContext, reading: MeterReading): void {
   const { energyImport, energyExport } = reading;
-  ctx.publish("meter.power@1", {
+  ctx.publish(METER, {
     power: reading.power,
     ...defined({ energyImport, energyExport }),
   });
@@ -96,15 +105,11 @@ function defined(values: Record<string, number | null>): Record<string, number> 
   );
 }
 
-/** „Verbindung testen“: Geräteangaben und eine Abfrage; Fehler sind das erwartete Ergebnis */
-export async function testConnection(
-  client: ShellyClient,
-  read: () => Promise<unknown>,
-): Promise<TestResult> {
+/** „Verbindung testen“: Geräteangaben, Status und Erkennung; Fehler sind das erwartete Ergebnis */
+export async function testConnection(client: ShellyClient, channel: number): Promise<TestResult> {
   try {
     const info = await client.deviceInfo();
-    await read();
-    return { ok: true, message: { key: "shelly.test.ok", params: testParams(info) } };
+    return resultOf(info, detect(info, await statusOf(client, info), channel), channel);
   } catch (err) {
     const key = err instanceof ShellyError && err.kind === "auth" ? "auth" : "failed";
     const error = err instanceof Error ? err.message : String(err);
@@ -112,6 +117,18 @@ export async function testConnection(
   }
 }
 
-function testParams(info: ShellyInfo): Record<string, string | number> {
-  return { model: info.app || info.model, gen: info.gen, fw: info.fw };
+function statusOf(client: ShellyClient, info: ShellyInfo): Promise<Record<string, unknown>> {
+  return info.gen >= 2 ? client.rpc("Shelly.GetStatus") : client.get("/status");
+}
+
+function resultOf(info: ShellyInfo, found: Detected | DetectError, channel: number): TestResult {
+  if ("error" in found) {
+    if (found.error === "unsupported")
+      return { ok: false, message: { key: "shelly.test.unsupported" } };
+    const params = { channel, channels: found.channels };
+    return { ok: false, message: { key: "shelly.test.channel", params } };
+  }
+  const { provides, channels, model } = found;
+  const params = { model, channels, gen: info.gen, fw: info.fw };
+  return { ok: true, message: { key: "shelly.test.ok", params }, provides, model };
 }

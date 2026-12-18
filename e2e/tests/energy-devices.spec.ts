@@ -73,11 +73,11 @@ async function plant(page: Page, voltgate: StartedVoltgate, f: Fakes): Promise<v
   const at = (fake: { host: string; port: number }) => ({ host: fake.host, port: fake.port });
   const ids = {
     grid: await api.createDevice({
-      ...{ addon: "tibber", type: "tibber-pulse-local", name: "Pulse" },
-      config: { ...at(f.bridge), password: f.bridge.state.password },
+      ...{ addon: "tibber", type: "tibber-pulse", name: "Pulse" },
+      config: { connection: "bridge", ...at(f.bridge), password: f.bridge.state.password },
     }),
     ess: await api.createDevice({
-      ...{ addon: "lg-ess", type: "lg-ess-home-8-10", name: "LG ESS" },
+      ...{ addon: "lg-ess", type: "lg-ess", name: "LG ESS" },
       config: { ...at(f.ess), password: f.ess.password },
     }),
     goe: await api.createDevice({

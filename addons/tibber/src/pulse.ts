@@ -1,9 +1,10 @@
-// Gerätetypen `tibber-pulse-cloud` (WebSocket über die Tibber-API) und `tibber-pulse-local`
-// (Bridge im lokalen Netz, SML): beide melden das Netz als meter.power@1 (positiv = Bezug)
+// Gerätetyp `tibber-pulse`: Zugang über die Bridge im lokalen Netz (SML) oder die Tibber-Cloud
+// (WebSocket), Feld `connection`; beide melden das Netz als meter.power@1 (positiv = Bezug)
 import {
   polledDevice,
   type DeviceContext,
   type DeviceHandle,
+  type DeviceType,
   type TestResult,
 } from "@voltgate/sdk/worker";
 import { NoNodeDataError, PulseBridge } from "./bridge.js";
@@ -33,7 +34,33 @@ export type PulseLocalConfig = {
   pollInterval?: number;
 };
 
+/** Zugang: `bridge` (lokal, Standard) oder `cloud`; die übrigen Felder je nach Zugang */
+export type PulseConfig = { connection?: "bridge" | "cloud" } & Partial<PulseCloudConfig> &
+  Partial<PulseLocalConfig>;
+
 const DEFAULT_POLL_S = 2;
+
+/** Erkannt beim Test: Netzzähler mit Modell */
+const DETECTED = { provides: ["meter.power@1"], model: "Tibber Pulse" };
+
+/** Ein Typ für beide Zugänge; der Core prüft die Pflichtfelder je nach `connection` */
+export const tibberPulse: DeviceType<PulseConfig> = {
+  create(ctx, config) {
+    if (config.connection === "cloud") {
+      const { token = "", homeId, apiUrl } = config;
+      return pulseCloudDevice(ctx, { token, ...defined({ homeId, apiUrl }) });
+    }
+    const { host = "", password = "", port, nodeId, pollInterval } = config;
+    return pulseLocalDevice(ctx, { host, password, ...defined({ port, nodeId, pollInterval }) });
+  },
+};
+
+/** Nur gesetzte Werte (exactOptionalPropertyTypes) */
+function defined<T extends Record<string, unknown>>(values: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, v]) => v !== undefined),
+  ) as Partial<T>;
+}
 
 /** Leistung = Bezug − Einspeisung; Zählerstände kommen in kWh */
 export function meterOfLive(live: LiveMeasurement): Record<string, unknown> {
@@ -76,7 +103,7 @@ async function testPulseCloud(config: PulseCloudConfig): Promise<TestResult> {
     const data = await apiOf(config).query<LiveHomes>(LIVE_HOMES_QUERY);
     const home = liveHome(data.viewer.homes, config.homeId || undefined);
     if (home instanceof Error) return failed(home);
-    return { ok: true, message: { key: "tibber.test.pulse", params: { home } } };
+    return { ok: true, message: { key: "tibber.test.pulse", params: { home } }, ...DETECTED };
   } catch (err) {
     return failed(err);
   }
@@ -99,10 +126,8 @@ export function pulseLocalDevice(ctx: DeviceContext, config: PulseLocalConfig): 
 async function testBridge(bridge: PulseBridge): Promise<TestResult> {
   try {
     const { power } = await bridge.read();
-    return {
-      ok: true,
-      message: { key: "tibber.test.bridge", params: { power: Math.round(power ?? 0) } },
-    };
+    const params = { power: Math.round(power ?? 0) };
+    return { ok: true, message: { key: "tibber.test.bridge", params }, ...DETECTED };
   } catch (err) {
     if (err instanceof NoNodeDataError)
       return { ok: false, message: { key: "tibber.test.noNode", params: { node: err.nodeId } } };

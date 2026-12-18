@@ -29,6 +29,8 @@ export interface FakeTapoOptions {
   password?: string;
   /** Leistung in mW, solange eingeschaltet */
   power?: number;
+  /** `P100` misst nicht (`get_energy_usage` mit Fehler -1002); Standard `P110` */
+  model?: "P100" | "P110";
 }
 
 export interface FakeTapoState {
@@ -115,7 +117,7 @@ class FakeDevice {
       const nickname = Buffer.from("Steckdose Keller").toString("base64");
       const info = {
         device_on: this.state.on,
-        model: "P110",
+        model: this.options.model ?? "P110",
         nickname,
         fw_ver: "1.4.8 Build 260804 Rel.045837",
       };
@@ -125,7 +127,7 @@ class FakeDevice {
       this.state.on = (request.params as Json).device_on === true;
       return { error_code: 0 };
     }
-    if (method === "get_energy_usage")
+    if (method === "get_energy_usage" && this.options.model !== "P100")
       return { error_code: 0, result: { current_power: this.state.on ? this.state.power : 0 } };
     return { error_code: -1002 };
   }

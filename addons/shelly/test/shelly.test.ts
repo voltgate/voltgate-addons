@@ -1,7 +1,7 @@
 import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { baseUrl, parseInfo } from "../src/client.js";
-import { shellyMeter, shellySwitch, type ShellyConfig } from "../src/devices.js";
+import { shelly, type ShellyConfig } from "../src/devices.js";
 import { digestHeader, digestResponse, parseChallenge } from "../src/digest.js";
 import { identify } from "../src/discover.js";
 import { meterOfGen1, meterOfGen2, wattMinutesToWh } from "../src/readings.js";
@@ -14,12 +14,18 @@ afterEach(async () => {
   fake = undefined;
 });
 
-async function deviceFor(options: FakeShellyOptions, config: Partial<ShellyConfig> = {}) {
+const BOTH = ["switch@1", "meter.power@1"];
+
+/** Gerät wie nach dem Test: Zähler nur `meter.power@1`, sonst schalten und messen */
+async function deviceFor(
+  options: FakeShellyOptions,
+  config: Partial<ShellyConfig> = {},
+  provides = options.kind === "em" ? ["meter.power@1"] : BOTH,
+) {
   fake = await startFakeShelly(options);
-  const ctx = createTestDeviceContext({ type: "shelly" });
+  const ctx = createTestDeviceContext({ type: "shelly", provides });
   const full = { host: fake.host, port: fake.port, ...config };
-  const type = options.kind === "em" ? shellyMeter : shellySwitch;
-  const handle = await type.create(ctx, full);
+  const handle = await shelly.create(ctx, full);
   return { ctx, handle, fake };
 }
 
@@ -92,23 +98,57 @@ describe("Shelly Gen2", () => {
     await settle(ctx);
     expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
     await handle.stop?.();
-    const wrong = await shellySwitch.create(ctx, {
+    const wrong = await shelly.create(ctx, {
       ...{ host: fake.host, port: fake.port, password: "falsch" },
     });
     expect(await wrong.test?.()).toMatchObject({ ok: false, message: { key: "shelly.test.auth" } });
-    const missing = await shellySwitch.create(ctx, { host: fake.host, port: fake.port });
+    const missing = await shelly.create(ctx, { host: fake.host, port: fake.port });
     expect(await missing.test?.()).toMatchObject({
       ok: false,
       message: { key: "shelly.test.auth" },
     });
   });
 
-  it("testet die Verbindung mit Modell, Generation und Firmware", async () => {
+  it("testet die Verbindung und erkennt Fähigkeiten, Kanäle und Modell", async () => {
     const { handle } = await deviceFor({ gen: 2 });
+    const model = "Shelly Plug S G3";
     expect(await handle.test?.()).toEqual({
       ok: true,
-      message: { key: "shelly.test.ok", params: { model: "PlugSG3", gen: 2, fw: "1.4.4" } },
+      message: { key: "shelly.test.ok", params: { model, channels: 1, gen: 2, fw: "1.4.4" } },
+      provides: BOTH,
+      model,
     });
+  });
+
+  it("meldet einen fehlenden Kanal", async () => {
+    fake = await startFakeShelly({ gen: 2 });
+    const ctx = createTestDeviceContext({ type: "shelly", provides: BOTH });
+    const handle = await shelly.create(ctx, { host: fake.host, port: fake.port, channel: 1 });
+    expect(await handle.test?.()).toEqual({
+      ok: false,
+      message: { key: "shelly.test.channel", params: { channel: 1, channels: 1 } },
+    });
+  });
+
+  it("fragt eine Verbindung nur zum Messen ohne Switch.GetStatus ab und schaltet nicht", async () => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2, load: 700 }, {}, ["meter.power@1"]);
+    fake.state.on = true;
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("meter.power@1")).toMatchObject({ power: 700 });
+    expect(ctx.latest("switch@1")).toEqual({});
+    expect("command" in handle).toBe(false);
+    expect(fake.state.requests).not.toContain("Switch.GetStatus");
+    await handle.stop?.();
+  });
+
+  it("meldet ohne meter.power@1 nur den Schaltzustand", async () => {
+    const { ctx, handle } = await deviceFor({ gen: 2, load: 700 }, {}, ["switch@1"]);
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("switch@1")).toEqual({ on: false });
+    expect(ctx.latest("meter.power@1")).toEqual({});
+    await handle.stop?.();
   });
 
   it("liest einen Pro 3EM als Zähler (Summe, Bezug und Einspeisung)", async () => {
@@ -144,13 +184,22 @@ describe("Shelly Gen2", () => {
     expect(await identify({ ...service, addresses: [] })).toBeNull();
   });
 
+  it("ordnet auch einen Pro 3EM dem Typ shelly zu", async () => {
+    fake = await startFakeShelly({ gen: 2, kind: "em" });
+    const service = {
+      ...{ name: fake.id, type: "_shelly._tcp", host: `${fake.id}.local` },
+      ...{ addresses: [fake.host], port: fake.port, txt: { gen: "2", app: "Pro3EM" } },
+    };
+    expect(await identify(service)).toMatchObject({ type: "shelly" });
+  });
+
   it("meldet einen nicht erreichbaren Shelly als Fehler", async () => {
     fake = await startFakeShelly({ gen: 2 });
     const port = fake.port;
     await fake.close();
     fake = undefined;
-    const ctx = createTestDeviceContext();
-    const handle = await shellySwitch.create(ctx, { host: "127.0.0.1", port });
+    const ctx = createTestDeviceContext({ provides: BOTH });
+    const handle = await shelly.create(ctx, { host: "127.0.0.1", port });
     await handle.start?.();
     await settle(ctx);
     expect(ctx.statuses.at(-1)?.state).toBe("error");
@@ -181,7 +230,9 @@ describe("Shelly Gen1", () => {
     expect(ctx.latest("meter.power@1").power).toBe(0);
     expect(await handle.test?.()).toMatchObject({
       ok: true,
-      message: { params: { model: "SHSW-PM", gen: 1, fw: "v1.14.0" } },
+      message: { params: { model: "Shelly 1PM", gen: 1, fw: "v1.14.0" } },
+      provides: BOTH,
+      model: "Shelly 1PM",
     });
     await handle.stop?.();
   });

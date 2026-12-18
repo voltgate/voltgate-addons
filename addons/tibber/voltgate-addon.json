@@ -1,11 +1,11 @@
 {
   "id": "tibber",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "license": "Apache-2.0",
   "name": "tibber.name",
   "description": "tibber.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.26"
+    "voltgate": "^1.0.0-beta.42"
   },
   "categories": ["device", "view"],
   "permissions": {
@@ -47,59 +47,69 @@
       }
     },
     {
-      "type": "tibber-pulse-cloud",
-      "name": "tibber.type.tibber-pulse-cloud",
-      "description": "tibber.typeHelp.tibber-pulse-cloud",
-      "provides": ["meter.power@1"],
-      "staleAfter": 60,
-      "config": {
-        "fields": [
-          {
-            "type": "secret",
-            "key": "token",
-            "label": "tibber.field.token",
-            "help": "tibber.help.token",
-            "required": true
-          },
-          {
-            "type": "string",
-            "key": "homeId",
-            "label": "tibber.field.homeId",
-            "help": "tibber.help.homeId",
-            "advanced": true
-          },
-          {
-            "type": "string",
-            "key": "apiUrl",
-            "label": "tibber.field.apiUrl",
-            "help": "tibber.help.apiUrl",
-            "advanced": true
-          }
-        ]
-      }
-    },
-    {
-      "type": "tibber-pulse-local",
-      "name": "tibber.type.tibber-pulse-local",
-      "description": "tibber.typeHelp.tibber-pulse-local",
+      "type": "tibber-pulse",
+      "name": "tibber.type.tibber-pulse",
+      "description": "tibber.typeHelp.tibber-pulse",
       "recommended": true,
       "provides": ["meter.power@1"],
+      "replaces": [
+        {
+          "type": "tibber-pulse-cloud",
+          "provides": ["meter.power@1"],
+          "config": {
+            "connection": "cloud"
+          }
+        },
+        {
+          "type": "tibber-pulse-local",
+          "provides": ["meter.power@1"],
+          "config": {
+            "connection": "bridge"
+          }
+        }
+      ],
       "pollInterval": 2,
       "config": {
         "fields": [
+          {
+            "type": "select",
+            "key": "connection",
+            "label": "tibber.field.connection",
+            "help": "tibber.help.connection",
+            "default": "bridge",
+            "required": true,
+            "options": [
+              {
+                "value": "bridge",
+                "label": "tibber.connection.bridge"
+              },
+              {
+                "value": "cloud",
+                "label": "tibber.connection.cloud"
+              }
+            ]
+          },
           {
             "type": "host",
             "key": "host",
             "label": "tibber.field.host",
             "help": "tibber.help.host",
-            "required": true
+            "required": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "bridge"
+            }
           },
           {
             "type": "secret",
             "key": "password",
             "label": "tibber.field.password",
             "help": "tibber.help.password",
-            "required": true
+            "required": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "bridge"
+            }
           },
           {
             "type": "number",
@@ -109,7 +119,11 @@
             "min": 1,
             "max": 10,
             "step": 1,
-            "advanced": true
+            "advanced": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "bridge"
+            }
           },
           {
             "type": "number",
@@ -119,7 +133,11 @@
             "min": 1,
             "max": 65535,
             "step": 1,
-            "advanced": true
+            "advanced": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "bridge"
+            }
           },
           {
             "type": "duration",
@@ -128,7 +146,44 @@
             "default": 2,
             "min": 1,
             "max": 10,
-            "advanced": true
+            "advanced": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "bridge"
+            }
+          },
+          {
+            "type": "secret",
+            "key": "token",
+            "label": "tibber.field.token",
+            "help": "tibber.help.token",
+            "required": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "cloud"
+            }
+          },
+          {
+            "type": "string",
+            "key": "homeId",
+            "label": "tibber.field.homeId",
+            "help": "tibber.help.homeId",
+            "advanced": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "cloud"
+            }
+          },
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "tibber.field.apiUrl",
+            "help": "tibber.help.apiUrl",
+            "advanced": true,
+            "visibleIf": {
+              "field": "connection",
+              "equals": "cloud"
+            }
           }
         ]
       }

@@ -24,11 +24,11 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 ## Struktur
 
 - `addons/<id>/` – `voltgate-addon.json`, `src/` (Worker, Views unter `src/views/`), `i18n/{de,en}.json`, `test/` (Harness-Tests, View-Tests, HTTP-Fakes), `RELEASES.md`
-  - `shelly` – Schalter `shelly` und Zähler `shelly-meter`, Gen1 REST mit Basic-Auth, Gen2+ RPC mit Digest-Auth, mDNS `_shelly._tcp`; Fake `test/fake-shelly.ts`
-  - `tapo` – `tapo-plug`, KLAP (aus evcc-addon-switches-tapo) und TPAP (aus dem tapo-Crate, `src/tpap/`, SPAKE2+ über `@noble/curves`), Protokoll im KV, View im Slot `device.detail`; Fake `test/fake-tapo.ts`
-  - `goe` – `goe-charger`, HTTP-API v2 (`frc`, `amp`, `psm`); Fake `test/fake-goe.ts`
-  - `lg-ess` – `lg-ess-home-8-10`/`lg-ess-home-15` (PV, Batterie, Steuerung über `backup_soc`) und `lg-ess-grid`; eine HTTPS-Verbindung je ESS, mDNS `_pmsctrl._tcp`; Fake `test/fake-lg-ess.ts` (Testzertifikat in `test/fixtures/`)
-  - `tibber` – `tibber-tariff` (Viertelstundenpreise), `tibber-pulse-cloud` (eine WebSocket-Verbindung je Token), `tibber-pulse-local` (SML-Parser `src/sml.ts`), Karte `tibber-prices` („Strompreis · Tibber“, Stundenmittel und günstigste Stunde aus `src/price-model.ts`, Säulen `tibber-price-bars` in `src/views/price-bars.ts`, Tage in `ctx.timezone()`); Fake `test/fake-tibber.ts`
+  - `shelly` – ein Typ `shelly` für Steckdosen, Relais und Zähler (ersetzt `shelly-meter` über `replaces`); was die Verbindung kann, erkennt `src/detect.ts` beim Test (`provides`, Kanäle, Modell), das Gerät liest nach `ctx.provides`; Gen1 REST mit Basic-Auth, Gen2+ RPC mit Digest-Auth, mDNS `_shelly._tcp`; Fake `test/fake-shelly.ts`
+  - `tapo` – `tapo-plug` (Messung nur mit `meter.power@1` aus dem Test, P100 ohne), KLAP (aus evcc-addon-switches-tapo) und TPAP (aus dem tapo-Crate, `src/tpap/`, SPAKE2+ über `@noble/curves`), Protokoll im KV, View im Slot `device.detail`; Fake `test/fake-tapo.ts`
+  - `goe` – `goe-charger`, HTTP-API v2 (`frc`, `amp`, `psm`; `charger.phases@1` nur, wenn der Test `psm` findet); Fake `test/fake-goe.ts`
+  - `lg-ess` – `lg-ess` (Home 8/10 und Home 15, Modell je Abfrage über `detectModel`; PV, Batterie, Steuerung über `backup_soc` nur mit `battery.control@1` aus dem Test; ersetzt `lg-ess-home-8-10`/`lg-ess-home-15`) und `lg-ess-grid`; eine HTTPS-Verbindung je ESS, mDNS `_pmsctrl._tcp`; Fake `test/fake-lg-ess.ts` (Testzertifikat in `test/fixtures/`)
+  - `tibber` – `tibber-tariff` (Viertelstundenpreise), `tibber-pulse` mit Feld `connection`: `bridge` (SML-Parser `src/sml.ts`) oder `cloud` (eine WebSocket-Verbindung je Token), ersetzt `tibber-pulse-cloud`/`tibber-pulse-local`, Karte `tibber-prices` („Strompreis · Tibber“, Stundenmittel und günstigste Stunde aus `src/price-model.ts`, Säulen `tibber-price-bars` in `src/views/price-bars.ts`, Tage in `ctx.timezone()`); Fake `test/fake-tibber.ts`
   - `forecast-solar` – `forecast-solar-plane`, `RequestScheduler` (≤ 10 Abfragen/h), Karte `forecast-solar-card` („PV-Prognose“: heute, bisher aus `GET /api/v1/history/series` mit Abweichung, morgen; Modell `src/card-model.ts`, SVG `forecast-solar-pv-chart` mit Pfaden aus `src/chart-paths.ts`) mit Link auf die Quelle; Fake `test/fake-forecast-solar.ts`
   - `open-meteo` – `open-meteo-weather` (`weather@1`, alle 15 min, `permissions.location: "read"`), WMO-Codes → Wetterlage in `src/conditions.ts`, Quelle Open-Meteo (CC BY 4.0) in den Daten; Fake `test/fake-open-meteo.ts`
   - `notify` – `notify-ntfy`, `notify-telegram`, `notify-webhook` (ohne Capabilities), Ereignis-Schalter je Kanal, Ruhezeit, Sprache; Fake `test/fake-receiver.ts`
@@ -47,5 +47,6 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - Kein `console.*`; Fehler nie verschlucken
 - Nur öffentliche Einstiege von `@voltgate/sdk` in Addons (`worker`, `view`, `schema`, `testing`); `@voltgate/sdk/internal` nur in `scripts/`
 - Braucht ein Addon eine neue Plattform-Funktion: zuerst im Core-Repo, dann `npm run sdk:pack`, dann `engines.voltgate` anheben
+- Gerätetypen: `devices[].provides` nennt, was ein Gerät des Typs höchstens kann; `test()` meldet `provides` (was die Verbindung kann) und `model` (Klartext, ≤ 80 Zeichen), das Gerät liest und meldet nur `ctx.provides`. Ein Typ je Produktfamilie; alte Typen nur über `devices[].replaces` und mit einer Major-Version zusammenlegen
 - Jede neue Version: `voltgate-addon.json` und `package.json` des Addons, `addons/<id>/RELEASES.md` (`## X.Y.Z (Datum)`)
 - Commits: Conventional Commits auf Deutsch mit dem Addon als Scope, z. B. `fix(shelly): Digest-Auth bei Gen3`

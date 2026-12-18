@@ -75,18 +75,19 @@ test("Discovery: Shelly in drei Schritten hinzufügen, die Regelung schaltet ihn
 
   // Schritt 2 vorbelegt: Name ändern, Verbindung testen, weiter
   await entry.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(dialog.getByTestId("connection-form")).toContainText("Shelly-Schalter");
+  await expect(dialog.getByTestId("connection-form")).toContainText("Shelly");
   await expect(page.getByLabel("Name")).toHaveValue("Fake Plug");
   await page.getByLabel("Name").fill("Heizstab");
   await dialog.getByRole("button", { name: "Verbindung testen" }).click();
   await expect(dialog.getByTestId("test-result")).toHaveText(
-    "Shelly PlugSG3 erreicht, Gen 2, Firmware 1.4.4",
+    "Shelly Plug S G3 erreicht · Kanäle: 1 · Gen 2 · Firmware 1.4.4",
   );
   await dialog.getByRole("button", { name: "Weiter" }).click();
 
-  // Schritt 3: als schaltbarer Verbraucher einordnen, danach die Seite des Geräts
+  // Schritt 3: Modell und Erkanntes im Kopf; als schaltbarer Verbraucher einordnen
   const form = dialog.getByTestId("asset-form");
-  await expect(form).toContainText("Shelly PlugSG3 erreicht");
+  await expect(form.getByTestId("connection-title")).toContainText("Shelly Plug S G3");
+  await expect(form.getByTestId("connection-detected")).toHaveText("Erkannt: schalten und messen");
   await form.getByRole("radio", { name: "Verbraucher" }).click();
   await form.getByRole("switch", { name: "Schalten erlauben" }).click();
   await form.getByRole("button", { name: "Gerät anlegen" }).click();
