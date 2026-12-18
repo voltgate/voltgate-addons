@@ -9,9 +9,11 @@
   "include": ["**/*.ts"],
   "references": [
     { "path": "../addons/evcc-import" },
+    { "path": "../addons/forecast-solar" },
     { "path": "../addons/goe" },
     { "path": "../addons/lg-ess" },
     { "path": "../addons/notify" },
+    { "path": "../addons/open-meteo" },
     { "path": "../addons/shelly" },
     { "path": "../addons/tibber" }
   ]

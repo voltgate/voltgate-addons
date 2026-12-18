@@ -1,6 +1,16 @@
-// Daten der Prognosekarte: Summe aller Geräte mit `forecast.pv@1` (wie im Strategie-Abbild des Core)
-import type { DatapointEntry } from "@voltgate/sdk/schema";
-import { slotEnergy, sumSlots, type ValueSlot } from "@voltgate/sdk/view";
+// Daten der Prognosekarte: Summe aller Geräte mit `forecast.pv@1` (wie im Strategie-Abbild des Core),
+// Tagesgrenzen in der Zeitzone der Anlage, Ist-Werte aus der Historie (`pv.power`, 15 Minuten)
+import type { DatapointEntry, SeriesPoint } from "@voltgate/sdk/schema";
+import {
+  addDays,
+  dayOf,
+  slotEnergy,
+  startOfDay,
+  sumSlots,
+  type ValueSlot,
+} from "@voltgate/sdk/view";
+
+const QUARTER_MS = 15 * 60_000;
 
 export interface CardForecast {
   slots: ValueSlot[];
@@ -30,18 +40,46 @@ export function forecastOf(entries: DatapointEntry[]): CardForecast {
   };
 }
 
-/** Slots des Folgetags (Ortszeit des Browsers) und dessen Energie [Wh] */
-export function tomorrowOf(slots: ValueSlot[], now: number): { slots: ValueSlot[]; wh: number } {
-  const start = new Date(now);
-  start.setHours(24, 0, 0, 0);
-  const end = new Date(start.getTime());
-  end.setDate(end.getDate() + 1);
-  const from = start.getTime();
-  const to = end.getTime();
-  return {
-    slots: slots.filter((slot) => slot.start >= from && slot.end <= to),
-    wh: slotEnergy(slots, from, to),
-  };
+/** Beginn und Ende des Tages von `now` (+ `offset` Tage) in der Zeitzone `tz` [ms] */
+export function dayRange(now: number, tz: string, offset = 0): { from: number; to: number } {
+  const day = addDays(dayOf(now, tz), offset);
+  return { from: startOfDay(day, tz), to: startOfDay(addDays(day, 1), tz) };
+}
+
+/** Prognose für den ganzen heutigen Tag [Wh] */
+export function todayTotal(slots: ValueSlot[], now: number, tz: string): number {
+  const { from, to } = dayRange(now, tz);
+  return slotEnergy(slots, from, to);
+}
+
+/** Prognose von heute 00:00 bis jetzt [Wh], Bezug für die Abweichung */
+export function forecastUntil(slots: ValueSlot[], now: number, tz: string): number {
+  return slotEnergy(slots, dayRange(now, tz).from, now);
+}
+
+/** Prognose für morgen [Wh] */
+export function tomorrowTotal(slots: ValueSlot[], now: number, tz: string): number {
+  const { from, to } = dayRange(now, tz, 1);
+  return slotEnergy(slots, from, to);
+}
+
+/** Erzeugung bisher [Wh]: Summe `energy` der 15-Minuten-Punkte, `null` ohne Werte */
+export function actualOf(points: readonly SeriesPoint[]): number | null {
+  const values = points.map((point) => point.energy).filter((wh): wh is number => wh !== null);
+  return values.length > 0 ? values.reduce((a, b) => a + b, 0) : null;
+}
+
+/** Ist-Leistung als Slots für das Diagramm (Mittelwert je Viertelstunde) */
+export function actualSlots(points: readonly SeriesPoint[]): ValueSlot[] {
+  return points
+    .filter((point) => point.avg !== null)
+    .map((point) => ({ start: point.ts, end: point.ts + QUARTER_MS, value: point.avg ?? 0 }));
+}
+
+/** Abweichung des Ist von der Prognose in ganzen Prozent, `null` ohne Prognose */
+export function deviation(actual: number, expected: number): number | null {
+  if (!(expected > 0)) return null;
+  return Math.round((actual / expected - 1) * 100);
 }
 
 function isPowerSlot(value: unknown): value is { start: number; end: number; power: number } {

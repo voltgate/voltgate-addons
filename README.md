@@ -12,6 +12,7 @@ Addon hat eine eigene Version, eigene Releases (`<id>-v<version>`) und eigene Re
 | `lg-ess`         | LG ESS Home 8/10 und Home 15 (PV, Speicher mit Steuerung, Netz), mDNS `_pmsctrl._tcp`   |
 | `tibber`         | Tibber: Viertelstundenpreise, Pulse über die Tibber-API oder lokal über die Bridge      |
 | `forecast-solar` | PV-Prognose je Dachfläche über Forecast.Solar, Karte für die Übersicht                  |
+| `open-meteo`     | Aktuelles Wetter am Standort über Open-Meteo für die Übersicht                          |
 | `notify`         | Benachrichtigungen über ntfy, Telegram oder Webhook                                     |
 | `evcc-import`    | Historie und Ladevorgänge aus einer `evcc.db` übernehmen                                |
 
@@ -47,9 +48,13 @@ Addon ab, dessen Bereich die API-Version des SDK nicht enthält, gegen das gebau
 ## Release
 
 1. Version in `addons/<id>/voltgate-addon.json` und `addons/<id>/package.json` erhöhen, Eintrag in
-   `addons/<id>/RELEASES.md` (`## X.Y.Z (Datum)`)
+   `addons/<id>/RELEASES.md` (`## X.Y.Z (YYYY-MM-DD)`). Der Abschnitt der Version wird zum
+   Release-Hinweis im Marketplace (`notes`, Klartext, höchstens 4000 Zeichen, sonst gekürzt), das Datum
+   zu `published`. Für Nutzer schreiben, nicht für Entwickler
 2. `npm run release`: baut nur Addons, deren Version noch nicht im Katalog steht, legt die ZIPs unter
-   `dist/addons/` ab und schreibt `../voltgate-catalog/addons/<id>.yaml` (Vorabversionen im Kanal `beta`)
+   `dist/addons/` ab und schreibt `../voltgate-catalog/addons/<id>.yaml` (Vorabversionen im Kanal `beta`;
+   bei einem neuen Addon dazu `added`, das es 30 Tage lang als „neu“ zeigt). Fehlt der Abschnitt in
+   `RELEASES.md`, warnt der Befehl
 3. Je Addon das Release mit dem Befehl aus der Ausgabe anlegen (`gh release create <id>-v<version> …`)
 4. Im Katalog-Repo `npm run check`, dann committen
 

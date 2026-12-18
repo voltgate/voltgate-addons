@@ -63,11 +63,13 @@ function maxPerHour(times: { ts: number }[]): number {
   return Math.max(...times.map((t) => times.filter((o) => o.ts >= t.ts && o.ts < t.ts + H).length));
 }
 
-async function plane(config: Partial<PlaneConfig>, location = LOCATION) {
+/** Dachfläche; der Standort kommt wie im Core nur mit `permissions.location` (Standard: erteilt) */
+async function plane(config: Partial<PlaneConfig>, location = LOCATION, granted = true) {
   const fake = await startFakeForecastSolar({ periods: PERIODS });
   fakes.push(fake);
   const clock = new FakeClock(NOW);
-  const ctx = createTestDeviceContext({ id: "sued", clock, location });
+  const permissions = granted ? { location: "read" as const } : {};
+  const ctx = createTestDeviceContext({ id: "sued", clock, location, permissions });
   const s = scheduler(clock);
   const handle = planeDevice(ctx, { kwp: 5, apiUrl: fake.url, ...config }, () => s);
   cleanups.push(() => void handle.stop?.());
@@ -166,6 +168,14 @@ describe("Forecast.Solar: Dachfläche", () => {
     await until(() => none.ctx.statuses.length > 0);
     expect(none.ctx.statuses[0]?.message).toMatch(/No location/);
     expect(none.fake.state.requests).toEqual([]);
+  });
+
+  it("bekommt ohne Berechtigung keinen Standort des Hauses", async () => {
+    const denied = await plane({}, LOCATION, false);
+    await denied.handle.start?.();
+    await until(() => denied.ctx.statuses.length > 0);
+    expect(denied.ctx.statuses[0]?.message).toMatch(/No location/);
+    expect(denied.fake.state.requests).toEqual([]);
   });
 
   it("meldet HTTP 429 als Fehler und pausiert bis retry-at", async () => {

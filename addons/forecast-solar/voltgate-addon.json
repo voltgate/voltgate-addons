@@ -1,15 +1,16 @@
 {
   "id": "forecast-solar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "Apache-2.0",
   "name": "forecast-solar.name",
   "description": "forecast-solar.description",
   "engines": {
-    "voltgate": "^1.0.0-beta"
+    "voltgate": "^1.0.0-beta.36"
   },
   "categories": ["device", "view"],
   "permissions": {
-    "network": ["api.forecast.solar"]
+    "network": ["api.forecast.solar"],
+    "location": "read"
   },
   "worker": "worker.mjs",
   "devices": [

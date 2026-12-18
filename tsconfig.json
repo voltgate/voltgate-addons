@@ -17,6 +17,9 @@
       "path": "addons/notify"
     },
     {
+      "path": "addons/open-meteo"
+    },
+    {
       "path": "addons/shelly"
     },
     {

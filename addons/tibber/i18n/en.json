@@ -38,9 +38,11 @@
     "failed": "Error: {error}"
   },
   "card": {
-    "title": "Electricity price",
-    "now": "Now {price} ct/kWh",
-    "today": "Today",
-    "tomorrow": "Tomorrow"
+    "title": "Electricity price · Tibber",
+    "now": "now",
+    "cheapest": "cheapest hour {from}–{to} h",
+    "cheapestNow": "cheapest right now",
+    "tomorrowFrom": "tomorrow from {price} ct",
+    "chart": "Electricity price today per hour, {min} to {max} ct/kWh"
   }
 }

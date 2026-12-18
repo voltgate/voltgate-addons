@@ -1,82 +1,79 @@
-import type { ViewContext } from "@voltgate/sdk/view";
-import { describe, expect, it, vi } from "vitest";
+import { renderView } from "@voltgate/sdk/testing";
+import { describe, expect, it } from "vitest";
 import "../src/views/prices.js";
 import type { TibberPrices } from "../src/views/prices.js";
 
-const QUARTER = 900_000;
+const Q = 900_000;
+const H = 3_600_000;
+// 2026-12-14 00:00 in Berlin = 2026-12-13 23:00 UTC; die Tests laufen mit beliebiger Zeitzone
+const MIDNIGHT = Date.UTC(2026, 11, 13, 23);
 
-function slotsFrom(start: number, count: number) {
-  return Array.from({ length: count }, (_, i) => ({
-    start: start + i * QUARTER,
-    end: start + (i + 1) * QUARTER,
-    price: 20 + (i % 8),
+/** Stundenpreise heute: teuer bis 12 Uhr, 13–14 Uhr am günstigsten, danach mittel */
+function hourPrice(hour: number): number {
+  if (hour === 13) return 12;
+  return hour < 12 ? 30 : 24.8;
+}
+
+function slots(days: number) {
+  return Array.from({ length: days * 96 }, (_, i) => ({
+    start: MIDNIGHT + i * Q,
+    end: MIDNIGHT + (i + 1) * Q,
+    price: i < 96 ? hourPrice(Math.floor(i / 4)) : 4.1 + (i % 4),
   }));
 }
 
-function context(topics: Record<string, unknown>): ViewContext {
-  return {
-    addon: { id: "tibber", settings: {} },
-    subscribe: (topic, _filter, callback) => {
-      if (topic in topics) callback(topics[topic]);
-      return () => undefined;
-    },
-    api: vi.fn(),
-    navigate: vi.fn(),
-    t: (key: string, params?: Record<string, string | number>) =>
-      params ? `${key} ${JSON.stringify(params)}` : key,
-    locale: () => "de",
-    theme: () => "light",
-    onEnvChange: () => () => undefined,
-  };
+function live(days: number, now: number) {
+  const entry = (key: string, value: unknown) => ({
+    ...{ device: "tarif", capability: "tariff.prices@1", key, value },
+    ...{ ts: 0, quality: "ok" },
+  });
+  const datapoints = [entry("slots", slots(days)), entry("currency", "EUR")];
+  return { datapoints: { datapoints }, "site.live": { ts: now, home: null, nodes: [] } };
 }
 
-async function mount(ctx: ViewContext): Promise<TibberPrices> {
-  const el = document.createElement("tibber-prices") as TibberPrices;
-  el.ctx = ctx;
-  document.body.append(el);
-  await el.updateComplete;
-  return el;
+async function render(days: number, now: number) {
+  return renderView<TibberPrices>(
+    "tibber-prices",
+    {},
+    { live: live(days, now), timezone: "Europe/Berlin" },
+  );
 }
 
-describe("Tibber-Preiskarte (Slot dashboard.card)", () => {
-  it("zeigt heute und morgen als Balken und hebt den aktuellen Preis hervor", async () => {
-    const midnight = new Date(2026, 11, 14).getTime();
-    const slots = slotsFrom(midnight, 192);
-    const datapoints = [
-      {
-        device: "tarif",
-        capability: "tariff.prices@1",
-        key: "slots",
-        value: slots,
-        ts: 0,
-        quality: "ok",
-      },
-      {
-        device: "tarif",
-        capability: "tariff.prices@1",
-        key: "currency",
-        value: "EUR",
-        ts: 0,
-        quality: "ok",
-      },
-    ];
-    const now = midnight + 10 * QUARTER + 60_000;
-    const el = await mount(
-      context({ datapoints: { datapoints }, "site.live": { ts: now, home: null, nodes: [] } }),
+describe("Karte Strompreis · Tibber (Slot dashboard.card)", () => {
+  it("zeigt den Preis jetzt, die günstigste Stunde und 24 Säulen", async () => {
+    const view = await render(1, MIDNIGHT + 10 * H + 60_000);
+    expect(view.text("tibber-current")).toBe("30,0 ct");
+    expect(view.text("tibber-hint")).toBe(
+      'tibber.card.now · tibber.card.cheapest {"from":"13","to":"14"}',
     );
-    const root = el.shadowRoot!;
-    expect(root.querySelectorAll("[data-testid=tibber-day]")).toHaveLength(2);
-    expect(root.querySelectorAll(".bar")).toHaveLength(192);
-    expect(root.querySelectorAll(".bar.current")).toHaveLength(1);
-    expect(root.querySelector("[data-testid=tibber-current]")?.textContent?.trim()).toBe(
-      'tibber.card.now {"price":"22,0","currency":"EUR"}',
+    const bars = view.query("tibber-price-bars")!.shadowRoot!;
+    const rects = [...bars.querySelectorAll("rect")];
+    expect(rects).toHaveLength(24);
+    expect(rects.filter((r) => r.getAttribute("class") === "current")).toHaveLength(1);
+    expect(rects[10]?.getAttribute("class")).toBe("current");
+    // Unter dem Mittel des Tages: 12 bis 23 Uhr
+    expect(rects.filter((r) => r.getAttribute("class") === "cheap")).toHaveLength(12);
+    expect(bars.querySelector("svg")!.getAttribute("aria-label")).toBe(
+      'tibber.card.chart {"min":"12,0","max":"30,0"}',
     );
-    el.remove();
+    expect(view.text("tibber-tomorrow")).toBeUndefined();
+  });
+
+  it("sagt „jetzt am günstigsten“ und zeigt morgen ab, wenn es Preise für morgen gibt", async () => {
+    const view = await render(2, MIDNIGHT + 13 * H + 60_000);
+    expect(view.text("tibber-current")).toBe("12,0 ct");
+    expect(view.text("tibber-hint")).toBe("tibber.card.cheapestNow");
+    expect(view.text("tibber-tomorrow")).toBe('tibber.card.tomorrowFrom {"price":"4,1"}');
   });
 
   it("bleibt ohne Preise leer", async () => {
-    const el = await mount(context({ datapoints: { datapoints: [] } }));
-    expect(el.shadowRoot!.querySelector("voltgate-card")).toBeNull();
-    el.remove();
+    const view = await renderView<TibberPrices>(
+      "tibber-prices",
+      {},
+      {
+        live: { datapoints: { datapoints: [] } },
+      },
+    );
+    expect(view.query("voltgate-card")).toBeNull();
   });
 });

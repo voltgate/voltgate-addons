@@ -1,47 +1,38 @@
-// Karte für die Übersicht (`dashboard.card`): Strompreise heute und morgen als Balken, der aktuelle
-// Preis hervorgehoben. „Jetzt“ ist die Core-Zeit aus `site.live` (folgt auch dem Zeitraffer)
+// Karte „Strompreis · Tibber“ für die Übersicht (`dashboard.card`): Preis jetzt groß, darunter die
+// günstigste Stunde ab jetzt, Säulen je Stunde des Tages und „morgen ab …“, sobald Tibber die Preise
+// für morgen veröffentlicht hat. „Jetzt“ ist die Core-Zeit aus `site.live` (folgt dem Zeitraffer),
+// Tage in der Zeitzone der Anlage.
 import type { DatapointEntry, SiteLive } from "@voltgate/sdk/schema";
-import { LiveController, type ViewContext } from "@voltgate/sdk/view";
+import { dayOf, LiveController, timeOfDay, type ViewContext } from "@voltgate/sdk/view";
 import { css, html, LitElement, nothing } from "lit";
 import {
+  cheapestHour,
   currentSlot,
   formatPrice,
-  formatTime,
-  groupByDay,
+  hourlyOf,
   mergeEntries,
   pricesOf,
-  type PriceDay,
+  tomorrowMin,
+  type HourPrice,
   type PriceSlot,
 } from "../price-model.js";
+import "./price-bars.js";
 
 export class TibberPrices extends LitElement {
   static override properties = { ctx: { attribute: false } };
   static override styles = css`
     .now {
-      font-size: var(--voltgate-font-size-xl);
-      font-weight: var(--voltgate-font-weight-bold);
-      margin: 0;
+      font-size: var(--voltgate-font-size-title);
+      font-weight: var(--voltgate-font-weight-heavy);
     }
-    .day {
-      margin-top: var(--voltgate-space-2);
-    }
-    .bars {
-      display: flex;
-      align-items: flex-end;
-      gap: 1px;
-      height: 4rem;
-    }
-    .bar {
-      flex: 1;
-      min-height: 1px;
-      background: var(--voltgate-color-border);
-    }
-    .bar.current {
-      background: var(--voltgate-color-primary);
-    }
-    .label {
+    .hint,
+    .tomorrow {
+      display: block;
       color: var(--voltgate-color-muted);
-      font-size: var(--voltgate-font-size-sm);
+      font-size: var(--voltgate-font-size-hint);
+    }
+    tibber-price-bars {
+      margin-top: var(--voltgate-space-2);
     }
   `;
   declare ctx: ViewContext;
@@ -57,43 +48,67 @@ export class TibberPrices extends LitElement {
   });
 
   override render() {
-    const { slots, currency } = pricesOf(this.prices.value ?? []);
+    const { slots } = pricesOf(this.prices.value ?? []);
     if (slots.length === 0) return nothing;
-    const current = currentSlot(slots, this.site.value?.ts ?? null);
-    const max = Math.max(...slots.map((slot) => slot.price), 0.01);
+    const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
+    const hours = hourlyOf(slots, dayOf(now, this.ctx.timezone()), this.ctx.timezone());
+    const index = hours.findIndex((hour) => hour.start <= now && now < hour.end);
     return html`<voltgate-card heading=${this.ctx.t("tibber.card.title")}>
-      ${this.renderCurrent(current, currency)}
-      ${groupByDay(slots).map((day, index) => this.renderDay(day, index, max, current))}
+      ${this.renderNow(currentSlot(slots, now), hours, index)}
+      <tibber-price-bars
+        .hours=${hours}
+        current=${index}
+        label=${this.chartLabel(hours)}
+      ></tibber-price-bars>
+      ${this.renderTomorrow(slots, now)}
     </voltgate-card>`;
   }
 
-  private renderCurrent(current: PriceSlot | null, currency: string) {
+  private renderNow(current: PriceSlot | null, hours: HourPrice[], index: number) {
     if (!current) return nothing;
     const price = formatPrice(current.price, this.ctx.locale());
-    return html`<p class="now" data-testid="tibber-current">
-      ${this.ctx.t("tibber.card.now", { price, currency })}
-    </p>`;
-  }
-
-  private renderDay(day: PriceDay, index: number, max: number, current: PriceSlot | null) {
-    const label = this.ctx.t(index === 0 ? "tibber.card.today" : "tibber.card.tomorrow");
-    return html`<div class="day" data-testid="tibber-day">
-      <div class="label">${label}</div>
-      <div class="bars">
-        ${day.slots.map((slot) => this.renderBar(slot, max, slot === current))}
-      </div>
+    return html`<div>
+      <span class="now" data-testid="tibber-current">${price} ct</span>
+      <span class="hint" data-testid="tibber-hint">${this.hintText(hours, index)}</span>
     </div>`;
   }
 
-  private renderBar(slot: PriceSlot, max: number, isCurrent: boolean) {
+  /** „jetzt · günstigste Stunde 13–14 Uhr“ bzw. „jetzt am günstigsten“ */
+  private hintText(hours: HourPrice[], index: number): string {
+    const { t } = this.ctx;
+    const cheapest = cheapestHour(hours, index);
+    if (cheapest === null) return t("tibber.card.now");
+    if (cheapest === index) return t("tibber.card.cheapestNow");
+    const hour = hours[cheapest];
+    if (!hour) return t("tibber.card.now");
+    const to = this.hourText(hour.end);
+    const range = { from: this.hourText(hour.start), to: to === "0" ? "24" : to };
+    return `${t("tibber.card.now")} · ${t("tibber.card.cheapest", range)}`;
+  }
+
+  private renderTomorrow(slots: PriceSlot[], now: number) {
+    const min = tomorrowMin(slots, now, this.ctx.timezone());
+    if (min === null) return nothing;
+    const price = formatPrice(min, this.ctx.locale());
+    return html`<span class="tomorrow" data-testid="tibber-tomorrow"
+      >${this.ctx.t("tibber.card.tomorrowFrom", { price })}</span
+    >`;
+  }
+
+  private chartLabel(hours: HourPrice[]): string {
+    const prices = hours.map((hour) => hour.price).filter((p): p is number => p !== null);
+    if (prices.length === 0) return "";
     const locale = this.ctx.locale();
-    const height = Math.max(0, (slot.price / max) * 100);
-    const title = `${formatTime(slot.start, locale)}: ${formatPrice(slot.price, locale)} ct/kWh`;
-    return html`<div
-      class="bar ${isCurrent ? "current" : ""}"
-      style="height: ${height.toFixed(1)}%"
-      title=${title}
-    ></div>`;
+    const range = {
+      min: formatPrice(Math.min(...prices), locale),
+      max: formatPrice(Math.max(...prices), locale),
+    };
+    return this.ctx.t("tibber.card.chart", range);
+  }
+
+  /** Volle Stunde in der Zeitzone der Anlage ohne führende Null, z. B. `13` */
+  private hourText(ts: number): string {
+    return String(Number(timeOfDay(ts, this.ctx.timezone()).slice(0, 2)));
   }
 }
 

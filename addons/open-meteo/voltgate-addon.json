@@ -1,0 +1,38 @@
+{
+  "id": "open-meteo",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "name": "open-meteo.name",
+  "description": "open-meteo.description",
+  "engines": {
+    "voltgate": "^1.0.0-beta.37"
+  },
+  "categories": ["device"],
+  "permissions": {
+    "network": ["api.open-meteo.com"],
+    "location": "read"
+  },
+  "worker": "worker.mjs",
+  "devices": [
+    {
+      "type": "open-meteo-weather",
+      "name": "open-meteo.type.open-meteo-weather",
+      "description": "open-meteo.typeHelp.open-meteo-weather",
+      "provides": ["weather@1"],
+      "pollInterval": 900,
+      "staleAfter": 3600,
+      "config": {
+        "fields": [
+          {
+            "type": "string",
+            "key": "apiUrl",
+            "label": "open-meteo.field.apiUrl",
+            "help": "open-meteo.help.apiUrl",
+            "default": "https://api.open-meteo.com",
+            "advanced": true
+          }
+        ]
+      }
+    }
+  ]
+}

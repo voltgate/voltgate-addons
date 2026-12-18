@@ -1,0 +1,23 @@
+{
+  "name": "Weather (Open-Meteo)",
+  "description": "Weather and cloud cover for your location",
+  "type": {
+    "open-meteo-weather": "Weather (Open-Meteo)"
+  },
+  "typeHelp": {
+    "open-meteo-weather": "Current weather at the location from House › Location, refreshed every 15 minutes. Weather data by Open-Meteo.com (CC BY 4.0)."
+  },
+  "field": {
+    "apiUrl": "API address"
+  },
+  "help": {
+    "apiUrl": "Only change this if you run your own Open-Meteo server"
+  },
+  "status": {
+    "noLocation": "Location missing – set it under House › Location"
+  },
+  "test": {
+    "ok": "Open-Meteo responds: {temperature} °C at your location",
+    "failed": "Open-Meteo is not reachable: {error}"
+  }
+}

@@ -20,7 +20,7 @@
     "kwp": "Nennleistung der Module dieser Fläche",
     "declination": "0 = waagerecht, 90 = senkrecht",
     "azimuth": "0 = Süd, −90 = Ost, 90 = West, ±180 = Nord",
-    "location": "Leer = Standort aus den System-Einstellungen",
+    "location": "Leer = Standort aus Haus › Standort",
     "apiKey": "Nur mit einem Abo von Forecast.Solar nötig",
     "apiUrl": "Nur für Tests; leer = https://api.forecast.solar"
   },
@@ -30,8 +30,12 @@
   },
   "card": {
     "title": "PV-Prognose",
-    "remaining": "Heute noch {energy} kWh",
-    "tomorrow": "Morgen {energy} kWh",
-    "source": "Quelle:"
+    "today": "heute",
+    "soFar": "bisher {energy}",
+    "forecast": "Prognose",
+    "actual": "Ist",
+    "tomorrow": "morgen {energy} kWh",
+    "chart": "Prognose {forecast} kWh",
+    "chartActual": "Prognose {forecast} kWh, bisher {actual} kWh"
   }
 }

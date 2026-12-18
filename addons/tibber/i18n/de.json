@@ -38,9 +38,11 @@
     "failed": "Fehler: {error}"
   },
   "card": {
-    "title": "Strompreis",
-    "now": "Jetzt {price} ct/kWh",
-    "today": "Heute",
-    "tomorrow": "Morgen"
+    "title": "Strompreis · Tibber",
+    "now": "jetzt",
+    "cheapest": "günstigste Stunde {from}–{to} Uhr",
+    "cheapestNow": "jetzt am günstigsten",
+    "tomorrowFrom": "morgen ab {price} ct",
+    "chart": "Strompreis heute je Stunde, {min} bis {max} ct/kWh"
   }
 }

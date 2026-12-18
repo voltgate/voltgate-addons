@@ -35,3 +35,10 @@ Weitere Quellen ohne übernommenen Code:
 - **libsml-testing**, github.com/devZer0/libsml-testing (Sammlung von SML-Mitschnitten realer
   Zähler zum Testen von Parsern, ohne Lizenzangabe): drei Rahmen als Testdaten in
   `addons/tibber/test/sml-dumps.ts`; nicht Teil der Auslieferung
+
+## Daten
+
+- **Open-Meteo**, open-meteo.com: Wetterdaten unter CC BY 4.0 (open-meteo.com/en/licence). Das Addon
+  `open-meteo` meldet Open-Meteo als Quelle samt Link (`source`, `sourceUrl` von `weather@1`); die
+  Übersicht von voltgate zeigt die Angabe neben dem Wetter. Die kostenlose API ist nur für
+  nicht-kommerzielle Nutzung gedacht (open-meteo.com/en/terms)

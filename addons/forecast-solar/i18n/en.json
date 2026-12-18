@@ -20,7 +20,7 @@
     "kwp": "Rated power of the modules on this plane",
     "declination": "0 = horizontal, 90 = vertical",
     "azimuth": "0 = south, −90 = east, 90 = west, ±180 = north",
-    "location": "Empty = location from the system settings",
+    "location": "Empty = location from House › Location",
     "apiKey": "Only needed with a Forecast.Solar subscription",
     "apiUrl": "For tests only; empty = https://api.forecast.solar"
   },
@@ -30,8 +30,12 @@
   },
   "card": {
     "title": "PV forecast",
-    "remaining": "{energy} kWh left today",
-    "tomorrow": "Tomorrow {energy} kWh",
-    "source": "Source:"
+    "today": "today",
+    "soFar": "so far {energy}",
+    "forecast": "Forecast",
+    "actual": "Actual",
+    "tomorrow": "tomorrow {energy} kWh",
+    "chart": "Forecast {forecast} kWh",
+    "chartActual": "Forecast {forecast} kWh, so far {actual} kWh"
   }
 }

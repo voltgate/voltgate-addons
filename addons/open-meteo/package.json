@@ -1,0 +1,12 @@
+{
+  "name": "@voltgate/addon-open-meteo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Open-Meteo: current weather at the location of the house (weather@1)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "voltgate-addon build",
+    "validate": "voltgate-addon validate dist"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Wetter (Open-Meteo)",
+  "description": "Wetter und Bewölkung für deinen Standort",
+  "type": {
+    "open-meteo-weather": "Wetter (Open-Meteo)"
+  },
+  "typeHelp": {
+    "open-meteo-weather": "Aktuelles Wetter am Standort aus Haus › Standort, alle 15 Minuten neu. Wetterdaten von Open-Meteo.com (CC BY 4.0)."
+  },
+  "field": {
+    "apiUrl": "Adresse der API"
+  },
+  "help": {
+    "apiUrl": "Nur ändern, wenn du einen eigenen Open-Meteo-Server betreibst"
+  },
+  "status": {
+    "noLocation": "Standort fehlt – unter Haus › Standort eintragen"
+  },
+  "test": {
+    "ok": "Open-Meteo antwortet: {temperature} °C an deinem Standort",
+    "failed": "Open-Meteo ist nicht erreichbar: {error}"
+  }
+}
