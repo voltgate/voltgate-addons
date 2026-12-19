@@ -6,7 +6,7 @@
     "lg-ess-grid": "LG ESS grid meter"
   },
   "typeHelp": {
-    "ess": "Provides PV power and the battery (Home 8/10 and Home 15, the test detects the model). Add the grid power of the ESS as its own device “LG ESS grid meter”; both share the login.",
+    "ess": "Provides PV power and the battery (Home 8/10 and Home 15, the test detects the model). Placing it creates two devices: storage and producer (PV). Add the grid power of the ESS as its own device “LG ESS grid meter”; both share the login.",
     "grid": "Grid power as measured by the ESS (model is detected). Shares the login with the PV and battery device."
   },
   "field": {

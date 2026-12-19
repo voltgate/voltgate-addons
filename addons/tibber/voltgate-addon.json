@@ -1,11 +1,11 @@
 {
   "id": "tibber",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "license": "Apache-2.0",
   "name": "tibber.name",
   "description": "tibber.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.42"
+    "voltgate": "^1.0.0-beta.43"
   },
   "categories": ["device", "view"],
   "permissions": {
@@ -52,6 +52,7 @@
       "description": "tibber.typeHelp.tibber-pulse",
       "recommended": true,
       "provides": ["meter.power@1"],
+      "assets": ["grid"],
       "replaces": [
         {
           "type": "tibber-pulse-cloud",

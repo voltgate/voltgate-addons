@@ -6,7 +6,7 @@
     "lg-ess-grid": "LG ESS Netzzähler"
   },
   "typeHelp": {
-    "ess": "Liefert PV-Leistung und Batterie (Home 8/10 und Home 15, das Modell erkennt der Test). Den Netzbezug des ESS als eigenes Gerät „LG ESS Netzzähler“ anlegen; beide teilen sich die Anmeldung.",
+    "ess": "Liefert PV-Leistung und Batterie (Home 8/10 und Home 15, das Modell erkennt der Test). Beim Einordnen entstehen daraus zwei Geräte: Speicher und Erzeuger (PV). Den Netzbezug des ESS als eigenes Gerät „LG ESS Netzzähler“ anlegen; beide teilen sich die Anmeldung.",
     "grid": "Netzleistung, wie sie das ESS misst (Modell wird erkannt). Teilt sich die Anmeldung mit dem Gerät für PV und Batterie."
   },
   "field": {

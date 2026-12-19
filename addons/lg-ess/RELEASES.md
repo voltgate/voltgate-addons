@@ -1,5 +1,11 @@
 # Release-Hinweise
 
+## 2.1.0 (2026-12-19)
+
+- Beim Einordnen schlägt voltgate für das ESS Speicher und Erzeuger (PV) vor, für den Netzzähler den
+  Netzanschluss
+- Braucht voltgate 0.10.2
+
 ## 2.0.0 (2026-12-18)
 
 - Ein Gerätetyp „LG ESS Home“ für Home 8/10 und Home 15; das Modell erkennt der Verbindungstest und
