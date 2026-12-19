@@ -37,7 +37,7 @@ Braucht ein Addon eine Änderung an der Plattform, kommt sie zuerst ins Core-Rep
 
 ```sh
 (cd ../voltgate && npm run build)  # Core-Repo bauen
-npm run sdk:pack                  # Tarballs nach vendor/, package.json und package-lock.json anpassen
+npm run sdk:pack                  # Tarballs nach vendor/voltgate-*.tgz, package-lock.json erneuern
 npm run lint && npm test          # prüft auch engines.voltgate gegen die API-Version des SDK
 ```
 
@@ -47,16 +47,28 @@ Addon ab, dessen Bereich die API-Version des SDK nicht enthält, gegen das gebau
 
 ## Release
 
-1. Version in `addons/<id>/voltgate-addon.json` und `addons/<id>/package.json` erhöhen, Eintrag in
-   `addons/<id>/RELEASES.md` (`## X.Y.Z (YYYY-MM-DD)`). Der Abschnitt der Version wird zum
-   Release-Hinweis im Marketplace (`notes`, Klartext, höchstens 4000 Zeichen, sonst gekürzt), das Datum
-   zu `published`. Für Nutzer schreiben, nicht für Entwickler
-2. `npm run release`: baut nur Addons, deren Version noch nicht im Katalog steht, legt die ZIPs unter
-   `dist/addons/` ab und schreibt `../voltgate-catalog/addons/<id>.yaml` (Vorabversionen im Kanal `beta`;
-   bei einem neuen Addon dazu `added`, das es 30 Tage lang als „neu“ zeigt). Fehlt der Abschnitt in
-   `RELEASES.md`, warnt der Befehl
-3. Je Addon das Release mit dem Befehl aus der Ausgabe anlegen (`gh release create <id>-v<version> …`)
-4. Im Katalog-Repo `npm run check`, dann committen
+Releases laufen über das Core-Repo ([voltgate](https://github.com/voltgate/voltgate)), das auch den
+Katalog bedient:
+
+```sh
+cd ../voltgate
+npm run ship -- addons                         # Addons mit Hinweisen unter „## Unveröffentlicht“
+npm run ship -- addons lg-ess:minor tibber:patch --dry-run
+npm run ship -- addons lg-ess:minor tibber:patch
+```
+
+Der Befehl hebt die Versionen an (`voltgate-addon.json`, `package.json`, Lock), macht aus
+`## Unveröffentlicht` in `addons/<id>/RELEASES.md` den Abschnitt `## X.Y.Z (YYYY-MM-DD)`, prüft
+(lint, test, e2e), baut mit `npm run release` die ZIPs und Katalog-Einträge und committet. Nach einer
+Zusammenfassung und einer Rückfrage legt er je Addon das Release `<id>-v<version>` an
+(`--latest=false`), prüft die Downloads, committet im Katalog-Repo und wartet auf die Freigabe der
+Signatur. Der Abschnitt der Version wird zum Release-Hinweis im Marketplace (`notes`, Klartext,
+höchstens 4000 Zeichen, sonst gekürzt), das Datum zu `published`. Für Nutzer schreiben, nicht für
+Entwickler. Bricht etwas ab, setzt derselbe Aufruf mit `--continue` fort.
+
+`npm run release` allein baut nur Addons, deren Version noch nicht im Katalog steht, legt die ZIPs
+unter `dist/addons/` ab und schreibt `../voltgate-catalog/addons/<id>.yaml` (Vorabversionen im Kanal
+`beta`; bei einem neuen Addon dazu `added`, das es 30 Tage lang als „neu“ zeigt).
 
 ## Konventionen
 

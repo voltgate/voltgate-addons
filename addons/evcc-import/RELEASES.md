@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 1.0.2 (2026-12-17)
 
 - „Zur Historie“ öffnet den Verlauf von voltgate (ab voltgate 0.6.0 unter einer festen Adresse).

@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 2.1.0 (2026-12-19)
 
 - Tibber Pulse startet beim Einordnen als Netzanschluss

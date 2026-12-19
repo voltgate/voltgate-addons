@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 2.1.0 (2026-12-19)
 
 - Beim Einordnen schlägt voltgate für das ESS Speicher und Erzeuger (PV) vor, für den Netzzähler den

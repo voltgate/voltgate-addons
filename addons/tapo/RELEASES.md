@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 1.1.0 (2026-12-18)
 
 - Der Verbindungstest erkennt, ob die Steckdose misst (P110/P115) oder nur schaltet (P100/P105), und

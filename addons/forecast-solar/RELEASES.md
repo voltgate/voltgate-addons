@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 1.1.0 (2026-12-18)
 
 - Braucht voltgate ab 0.9.0. Das Addon liest den Standort aus Haus › Standort jetzt mit der neuen

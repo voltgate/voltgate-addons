@@ -52,5 +52,6 @@ Geräte-Addons entstehen oft nach dem Vorbild anderer Projekte. Dafür gilt:
    auch `npm run e2e`. Neue Geräte brauchen ein Fake-Gerät und Tests im Worker-Harness.
 3. Commit-Nachrichten nach Conventional Commits auf Deutsch, z. B.
    `feat(shelly): Pro 3EM als Zähler`, jeweils mit `Signed-off-by`.
-4. Beschreibe für Nutzer sichtbare Änderungen im Pull Request; Version und Eintrag in
-   `addons/<id>/RELEASES.md` setzen die Maintainer beim Release.
+4. Für Nutzer sichtbare Änderungen beschreibst du unter `## Unveröffentlicht` oben in
+   `addons/<id>/RELEASES.md` (für Nutzer, nicht für Entwickler). Die Version setzen die Maintainer
+   beim Release.

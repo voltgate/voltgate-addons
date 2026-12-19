@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 1.1.0 (2026-12-18)
 
 - Der Verbindungstest erkennt, ob die Wallbox die Phasen umschalten kann, und zeigt das Modell aus

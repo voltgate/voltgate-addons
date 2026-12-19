@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Addons für den Katalog: `releaseAddons` aus @voltgate/cli packt jedes Addon, dessen Version noch nicht im
 // Katalog steht, nach dist/addons/<id>-<version>.zip und schreibt bzw. ergänzt
-// ../voltgate-catalog/addons/<id>.yaml (Vorabversionen im Kanal beta). Danach je Addon das Release
-// `<id>-v<version>` mit der ZIP anlegen (Befehl steht in der Ausgabe) und im Katalog-Repo committen.
+// ../voltgate-catalog/addons/<id>.yaml (Vorabversionen im Kanal beta). Baustein von
+// `npm run ship -- addons <id>:<stufe> …` im Core-Repo, das Versionen, GitHub-Releases und Katalog übernimmt.
 // Aufruf: node scripts/release.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]
 import { describeReleases, releaseAddons } from "@voltgate/cli";
 import { ADDONS_REPOSITORY_URL } from "@voltgate/sdk/internal";

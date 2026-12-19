@@ -1,5 +1,7 @@
 # Release-Hinweise
 
+## Unveröffentlicht
+
 ## 2.0.0 (2026-12-18)
 
 - Ein Gerätetyp „Shelly“ für Steckdosen, Relais und Zähler; was das Gerät kann, erkennt der

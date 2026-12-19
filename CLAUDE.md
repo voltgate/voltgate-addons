@@ -13,12 +13,13 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 ## Befehle
 
 - `npm install` – Abhängigkeiten; `@voltgate/sdk`, `@voltgate/cli`, `@voltgate/ui` als Tarballs aus `vendor/` (bis Plan 3, danach npm)
-- `npm run sdk:pack` – `scripts/sdk-pack.mjs [--core ../voltgate]`: packt SDK, CLI und UI mit `../voltgate/scripts/pack-packages.mjs --only sdk,cli,ui` nach `vendor/`, setzt die `file:`-Angaben und führt `npm install` aus (vorher `npm run build` in `../voltgate`; `package-lock.json` mit committen)
+- `npm run sdk:pack` – `scripts/sdk-pack.mjs [--core ../voltgate]`: packt SDK, CLI und UI mit `../voltgate/scripts/pack-packages.mjs --only sdk,cli,ui` nach `vendor/voltgate-{sdk,cli,ui}.tgz` (feste Namen, `package.json` bleibt gleich) und installiert sie mit `npm install` (vorher `npm run build` in `../voltgate`; Tarballs und `package-lock.json` mit committen)
 - `npm run build` – jedes Addon nach `addons/<id>/dist` (`voltgate-addon build`)
 - `npm test` – Vitest, Projekte `addons` (Node) und `views` (`*.view.test.ts`, happy-dom); `@voltgate/sdk` wird inline verarbeitet (Worker-Harness)
 - `npm run lint` – ESLint, Prettier (`--check`), `tsc -b` und `npm run validate` (Build und `voltgate-addon validate dist` je Addon, prüft auch `engines.voltgate` gegen die API-Version des SDK)
 - `npm run e2e` – Build und Playwright (`e2e/`); jeder Test startet über `startVoltgateWithAddon` einen Core aus `@voltgate/cli` (`runtime/`) mit dem Addon unter Test und weiteren (`test.use({ setup: { addon, others, timeScale, startTime, mdnsFile, simulator } })` in `e2e/helpers/fixtures.ts`); Regeltakt im Zeitraffer über `CONTROL`
-- `npm run release` – `scripts/release.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]`: `releaseAddons` aus `@voltgate/cli` baut Addons, deren Version noch nicht im Katalog steht, und schreibt `../voltgate-catalog/addons/<id>.yaml` (URLs aus `ADDONS_REPOSITORY_URL`); Releases mit `gh release create` und Commit im Katalog manuell
+- `npm run release` – `scripts/release.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]`: `releaseAddons` aus `@voltgate/cli` baut Addons, deren Version noch nicht im Katalog steht, und schreibt `../voltgate-catalog/addons/<id>.yaml` (URLs aus `ADDONS_REPOSITORY_URL`); Baustein von `npm run ship -- addons` im Core-Repo
+- Releases: im Core-Repo `npm run ship -- addons <id>:<patch|minor|major> …` (Version, `RELEASES.md`, Prüfungen, ZIPs, eine Rückfrage, GitHub-Releases, Katalog, Freigabe, Index; → `../voltgate/CLAUDE.md`). Startet Claude nur auf ausdrücklichen Wunsch
 - `npx voltgate-addon dev addons/<id>` – Core mit Simulator und dem Addon, Hot-Reload
 
 ## Struktur
@@ -35,7 +36,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
   - `evcc-import` – Seite `evcc-import-page`: Upload der `evcc.db` (`permissions.upload` 2048 MB, `permissions.history: "write"`), Lesen mit `node:sqlite` (`src/evcc-db.ts`), Zuordnung `sources.ts`/`mapping.ts`, Umrechnung `convert.ts`, Import in Blöcken `importer.ts`, Ablauf `job.ts`; Testdatenbank `test/fixtures/evcc.db` aus `make-evcc-db.mjs` (`npm run fixture -w @voltgate/addon-evcc-import`)
 - `e2e/` – `helpers/fixtures.ts` (Fixture `voltgate`, `ADDONS_DIR`, `CONTROL`), `tests/` (`energy-devices`, `shelly-discovery`, `notify`, `evcc-import`, `weather`, `cards` (Karten Forecast.Solar und Tibber; Karten mit `requires` erscheinen erst nach einem Neuladen der Seite)); REST über `voltgate.api(page)` aus `@voltgate/sdk/testing/playwright` (`createDevice`, `createAsset` für Geräte an Verbindungen, `setHouse`; ab voltgate 0.7.0)
 - `scripts/` – `sdk-pack.mjs`, `release.mjs`
-- `vendor/` – Tarballs von SDK, CLI und UI (von Prettier ausgenommen)
+- `vendor/` – Tarballs `voltgate-{sdk,cli,ui}.tgz` von SDK, CLI und UI ohne Versionsnummer im Namen (von Prettier ausgenommen); welche Version installiert ist, zeigt `npm ls @voltgate/sdk`
 - `THIRD_PARTY_NOTICES.md` – portierter Code und Vorlagen der Addons (tapo-Crate, evcc, pyess, go-e-API, …); gebündelte npm-Pakete listet `voltgate-addon build` je Addon in `dist/THIRD_PARTY_NOTICES.md`
 
 ## Konventionen
@@ -48,5 +49,6 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - Nur öffentliche Einstiege von `@voltgate/sdk` in Addons (`worker`, `view`, `schema`, `testing`); `@voltgate/sdk/internal` nur in `scripts/`
 - Braucht ein Addon eine neue Plattform-Funktion: zuerst im Core-Repo, dann `npm run sdk:pack`, dann `engines.voltgate` anheben
 - Gerätetypen: `devices[].provides` nennt, was ein Gerät des Typs höchstens kann; `test()` meldet `provides` (was die Verbindung kann) und `model` (Klartext, ≤ 80 Zeichen), das Gerät liest und meldet nur `ctx.provides`. Ein Typ je Produktfamilie; alte Typen nur über `devices[].replaces` und mit einer Major-Version zusammenlegen
-- Jede neue Version: `voltgate-addon.json` und `package.json` des Addons, `addons/<id>/RELEASES.md` (`## X.Y.Z (Datum)`)
+- Release-Hinweise für Nutzer kommen mit der Änderung unter `## Unveröffentlicht` oben in `addons/<id>/RELEASES.md`; beim Release wird daraus `## X.Y.Z (JJJJ-MM-TT)`
+- Neue Versionen setzt `npm run ship -- addons` im Core-Repo (`voltgate-addon.json`, `package.json`, Lock, `addons/<id>/RELEASES.md` mit `## X.Y.Z (Datum)`); nicht von Hand anheben
 - Commits: Conventional Commits auf Deutsch mit dem Addon als Scope, z. B. `fix(shelly): Digest-Auth bei Gen3`
