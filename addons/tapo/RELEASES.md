@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- Tapo-Steckdosen erscheinen jetzt unter „Gefunden im Netzwerk“. Nach der ersten Steckdose ist die
+  E-Mail deines TP-Link-Kontos schon eingetragen, nur das Passwort gibst du jedes Mal ein. Lampen,
+  Kameras und Steckdosen im Werkszustand erscheinen nicht
+- Braucht voltgate 0.11.0
+
 ## 1.1.0 (2026-12-18)
 
 - Der Verbindungstest erkennt, ob die Steckdose misst (P110/P115) oder nur schaltet (P100/P105), und

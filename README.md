@@ -7,8 +7,8 @@ Addon hat eine eigene Version, eigene Releases (`<id>-v<version>`) und eigene Re
 | Addon            | Inhalt                                                                                  |
 | ---------------- | --------------------------------------------------------------------------------------- |
 | `shelly`         | Shelly-Schalter und -Zähler (Gen1 REST, Gen2+ RPC mit Digest-Auth), mDNS `_shelly._tcp` |
-| `tapo`           | TP-Link-Tapo-Steckdosen (P100/P110/P115) über KLAP und TPAP                             |
-| `goe`            | go-eCharger über die lokale HTTP-API v2 (Strom, Phasen, Zähler)                         |
+| `tapo`           | TP-Link-Tapo-Steckdosen (P100/P110/P115) über KLAP und TPAP, Suche per UDP-Probe        |
+| `goe`            | go-eCharger über die lokale HTTP-API v2 (Strom, Phasen, Zähler), mDNS                   |
 | `lg-ess`         | LG ESS Home 8/10 und Home 15 (PV, Speicher mit Steuerung, Netz), mDNS `_pmsctrl._tcp`   |
 | `tibber`         | Tibber: Viertelstundenpreise, Pulse über die Tibber-API oder lokal über die Bridge      |
 | `forecast-solar` | PV-Prognose je Dachfläche über Forecast.Solar, Karte für die Übersicht                  |

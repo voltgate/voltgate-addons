@@ -49,6 +49,8 @@ export interface TapoClientOptions extends Omit<SessionOptions, "timeoutMs"> {
   protocol?: ProtocolName;
   /** Meldet ein (neu) erkanntes Protokoll */
   onProtocol?: (protocol: ProtocolName) => void;
+  /** Nach jeder erfolgreichen Anmeldung, auch bei unverändertem Protokoll */
+  onLogin?: () => void;
 }
 
 const TIMEOUT_MS = 5000;
@@ -140,6 +142,7 @@ export class TapoClient {
     if (session.protocol !== this.protocolName) this.opts.onProtocol?.(session.protocol);
     this.protocolName = session.protocol;
     this.session = session;
+    this.opts.onLogin?.();
     return session;
   }
 

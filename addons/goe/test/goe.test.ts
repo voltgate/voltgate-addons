@@ -1,7 +1,9 @@
 import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
+import type { MdnsService } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { GoeClient, GoeError } from "../src/client.js";
 import { commandValues, goeCharger, testConnection } from "../src/devices.js";
+import { identify } from "../src/discover.js";
 import { chargerStatus, isEnabled, parseStatus, phasesOf } from "../src/readings.js";
 import { startFakeGoe, type FakeGoe, type FakeGoeOptions } from "./fake-goe.js";
 
@@ -158,5 +160,68 @@ describe("go-e: Gerät am Fake", () => {
     const result = await testConnection(new GoeClient({ host: off.host, port: off.port }));
     expect(result).toMatchObject({ ok: false, message: { key: "goe.test.apiOff" } });
     await off.close();
+  });
+});
+
+/** TXT des go-e V4 (Firmware 59.4) aus dem Heimnetz, gemessen am 2026-12-19 */
+const V4_SERVICE: MdnsService = {
+  name: "go-eCharger_254657",
+  type: "_go-e_go-echarger._tcp",
+  host: "go-echarger_254657.local",
+  addresses: ["192.168.178.50"],
+  port: 80,
+  txt: {
+    ...{ proto: "3", protocol: "2", version: "59.4", devicetype: "go-eCharger_V4" },
+    ...{ devicefamily: "goecharger", manufacturer: "go-e" },
+    ...{ friendly_name: "go-eCharger_254657", serial: "254657" },
+  },
+};
+
+function withoutKey(txt: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(txt).filter(([each]) => each !== key));
+}
+
+describe("go-e: Discovery aus TXT", () => {
+  it("erkennt den go-e V4 mit Name, Host, Port und Details", () => {
+    expect(identify(V4_SERVICE)).toEqual({
+      type: "goe-charger",
+      name: "go-eCharger_254657",
+      host: "192.168.178.50",
+      config: { host: "192.168.178.50", port: 80 },
+      details: { model: "go-eCharger_V4", serial: "254657", fw: "59.4" },
+    });
+  });
+
+  it("nimmt ohne friendly_name die Seriennummer in den Namen, sonst fna", () => {
+    const txt = withoutKey(V4_SERVICE.txt, "friendly_name");
+    expect(identify({ ...V4_SERVICE, txt })?.name).toBe("go-eCharger 254657");
+    expect(identify({ ...V4_SERVICE, txt: { ...txt, fna: "Garage" } })?.name).toBe("Garage");
+    expect(identify({ ...V4_SERVICE, txt: { serial: "1" } })?.details).toEqual({ serial: "1" });
+  });
+
+  it("liefert null ohne Seriennummer oder ohne Adresse", () => {
+    const txt = withoutKey(V4_SERVICE.txt, "serial");
+    expect(identify({ ...V4_SERVICE, txt })).toBeNull();
+    expect(identify({ ...V4_SERVICE, txt: { ...txt, serial: " " } })).toBeNull();
+    expect(identify({ ...V4_SERVICE, addresses: [] })).toBeNull();
+  });
+
+  it("nimmt die IPv4 auch hinter einer IPv6 und den Port des Dienstes", () => {
+    const service = { ...V4_SERVICE, addresses: ["fe80::1", "192.168.178.51"], port: 8080 };
+    expect(identify(service)).toMatchObject({
+      host: "192.168.178.51",
+      config: { host: "192.168.178.51", port: 8080 },
+    });
+    expect(identify({ ...V4_SERVICE, addresses: ["fe80::1"] })?.host).toBe("fe80::1");
+    expect(identify({ ...V4_SERVICE, port: 0 })?.config).toMatchObject({ port: 80 });
+  });
+
+  it("kürzt überlange Werte", () => {
+    const long = "x".repeat(300);
+    const txt = { ...V4_SERVICE.txt, friendly_name: long, devicetype: long, version: long };
+    const device = identify({ ...V4_SERVICE, txt });
+    expect(device?.name).toHaveLength(80);
+    expect(device?.details?.model).toHaveLength(200);
+    expect(device?.details?.fw).toHaveLength(200);
   });
 });

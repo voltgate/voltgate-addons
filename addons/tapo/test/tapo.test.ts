@@ -1,7 +1,7 @@
-import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
+import { createTestDeviceContext, flushPromises, waitFor } from "@voltgate/sdk/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { TapoClient } from "../src/client.js";
-import { protocolKey, tapoPlug } from "../src/devices.js";
+import { EMAIL_KEY, protocolKey, tapoPlug } from "../src/devices.js";
 import { startFakeTapo, type FakeTapo, type FakeTapoOptions } from "./fake-tapo.js";
 
 let fake: FakeTapo | undefined;
@@ -149,5 +149,45 @@ describe("Tapo über TPAP", () => {
     fake = undefined;
     const client = new TapoClient({ address, email: "x", password: "y", now: () => 0 });
     await expect(client.getState()).rejects.toMatchObject({ kind: "network" });
+  });
+});
+
+describe("E-Mail des Kontos für die Discovery", () => {
+  it("merkt sich die E-Mail nach dem ersten erfolgreichen Login, nie das Passwort", async () => {
+    const { ctx, handle } = await plugFor({ protocol: "KLAP" });
+    await handle.start?.();
+    await settle(ctx);
+    await waitFor(() => ctx.kvData.has(EMAIL_KEY));
+    expect(ctx.kvData.get(EMAIL_KEY)).toBe("user@example.com");
+    expect(JSON.stringify([...ctx.kvData.values()])).not.toContain("geheim");
+    expect(ctx.lines.join("\n")).not.toContain("user@example.com");
+    await handle.stop?.();
+  });
+
+  it("auch wenn das Protokoll schon im KV steht", async () => {
+    const ctx = createTestDeviceContext({ id: "keller", provides: BOTH });
+    ctx.kvData.set(protocolKey("keller"), "KLAP");
+    const { handle } = await plugFor({ protocol: "KLAP" }, ctx);
+    await handle.start?.();
+    await settle(ctx);
+    await waitFor(() => ctx.kvData.get(EMAIL_KEY) === "user@example.com");
+    await handle.stop?.();
+  });
+
+  it("auch beim Verbindungstest (Kontext test)", async () => {
+    const ctx = createTestDeviceContext({ id: "test", provides: BOTH });
+    const { handle } = await plugFor({ protocol: "TPAP" }, ctx);
+    expect(await handle.test?.()).toMatchObject({ ok: true });
+    await waitFor(() => ctx.kvData.get(EMAIL_KEY) === "user@example.com");
+  });
+
+  it("nicht nach einem fehlgeschlagenen Login", async () => {
+    fake = await startFakeTapo({ protocol: "KLAP", password: "anders" });
+    const ctx = createTestDeviceContext({ id: "test" });
+    const config = { host: fake.host, port: fake.port, email: "neu@example.com", password: "x" };
+    const handle = await tapoPlug.create(ctx, config);
+    expect(await handle.test?.()).toMatchObject({ ok: false });
+    await flushPromises();
+    expect(ctx.kvData.has(EMAIL_KEY)).toBe(false);
   });
 });

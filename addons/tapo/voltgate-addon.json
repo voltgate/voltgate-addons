@@ -5,7 +5,7 @@
   "name": "tapo.name",
   "description": "tapo.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.42"
+    "voltgate": "^1.0.0-beta.45"
   },
   "categories": ["device", "view"],
   "permissions": {
@@ -62,6 +62,9 @@
       }
     }
   ],
+  "discovery": {
+    "scan": true
+  },
   "views": [
     {
       "slot": "device.detail",

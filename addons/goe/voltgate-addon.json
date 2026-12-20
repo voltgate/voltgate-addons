@@ -5,7 +5,7 @@
   "name": "goe.name",
   "description": "goe.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.42"
+    "voltgate": "^1.0.0-beta.45"
   },
   "categories": ["device"],
   "permissions": {
@@ -50,5 +50,8 @@
         ]
       }
     }
-  ]
+  ],
+  "discovery": {
+    "mdns": ["_go-e_go-eCharger._tcp"]
+  }
 }

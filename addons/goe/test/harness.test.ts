@@ -40,6 +40,17 @@ describe("go-e im Worker-Harness", () => {
     expect(harness.problems).toEqual([]);
   });
 
+  it("erkennt einen mDNS-Treffer ohne Probleme", async () => {
+    harness = await createWorkerHarness(ADDON);
+    const device = await harness.identify({
+      ...{ name: "go-eCharger_254657", type: "_go-e_go-echarger._tcp" },
+      ...{ host: "go-echarger_254657.local", addresses: ["192.168.178.50"], port: 80 },
+      txt: { serial: "254657", friendly_name: "go-eCharger_254657", devicetype: "go-eCharger_V4" },
+    });
+    expect(device).toMatchObject({ type: "goe-charger", config: { host: "192.168.178.50" } });
+    expect(harness.problems).toEqual([]);
+  });
+
   it("prüft die Config wie der Core", async () => {
     harness = await createWorkerHarness(ADDON);
     await expect(harness.device("goe-charger", {})).rejects.toMatchObject({

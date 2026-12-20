@@ -1,5 +1,5 @@
 // Gerätetyp `tapo-plug`: Schalten (P100/P105) und Leistung (P110/P115), erkannt beim Test; das
-// erkannte Protokoll liegt im KV
+// erkannte Protokoll und die E-Mail des zuletzt angemeldeten Kontos liegen im KV
 import {
   polledDevice,
   type DeviceContext,
@@ -22,6 +22,12 @@ export type TapoConfig = {
 
 const DEFAULT_POLL_S = 5;
 
+/**
+ * KV-Schlüssel der E-Mail des zuletzt erfolgreich angemeldeten TP-Link-Kontos; Vorbelegung für Funde
+ * der Discovery (nur Admins sehen sie). Das Passwort wird nie gespeichert
+ */
+export const EMAIL_KEY = "account.email";
+
 /** KV-Schlüssel des erkannten Protokolls eines Geräts */
 export function protocolKey(deviceId: string): string {
   return `protocol.${deviceId}`;
@@ -39,6 +45,7 @@ async function clientOf(ctx: DeviceContext, config: TapoConfig): Promise<TapoCli
     now: () => ctx.clock.now(),
     protocol: stored,
     onProtocol: (protocol) => rememberProtocol(ctx, protocol),
+    onLogin: () => rememberEmail(ctx, config.email),
   });
 }
 
@@ -50,6 +57,18 @@ function rememberProtocol(ctx: DeviceContext, protocol: ProtocolName): void {
     .catch((err: unknown) =>
       ctx.logger.warn("storing tapo protocol failed", { error: errorMessage(err) }),
     );
+}
+
+/** Merkt sich die E-Mail, nur wenn sie sich ändert; Fehlergrenze wie `rememberProtocol` */
+function rememberEmail(ctx: DeviceContext, email: string): void {
+  const store = async () => {
+    if ((await ctx.addon.kv.get<string>(EMAIL_KEY)) === email) return;
+    await ctx.addon.kv.set(EMAIL_KEY, email);
+  };
+  // Die E-Mail steht nie im Log, auch nicht in der Fehlermeldung
+  store().catch((err: unknown) =>
+    ctx.logger.warn("storing tapo account failed", { error: errorMessage(err) }),
+  );
 }
 
 export const tapoPlug: DeviceType<TapoConfig> = {
