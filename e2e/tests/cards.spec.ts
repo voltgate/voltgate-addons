@@ -16,6 +16,8 @@ import { expect, test } from "../helpers/fixtures.js";
 const START = "2026-06-10T12:00:00+02:00";
 const MIDNIGHT = Date.UTC(2026, 5, 9, 22);
 const QUARTER = 900_000;
+/** Bis alle WebSockets der Übersicht offen sind (siehe unten) */
+const SOCKETS_OPEN = 20_000;
 
 test.use({ setup: { addon: "forecast-solar", others: ["tibber"], startTime: START } });
 
@@ -63,15 +65,17 @@ test("Übersicht zeigt die Karten PV-Prognose und Strompreis", async ({ page, vo
   await page.goto(`${voltgate.url}/#/overview`);
   await page.reload();
 
+  // Die Shell öffnet je Abo einen WebSocket; Chrome baut sie zum selben Host nacheinander auf.
+  // Die Sockets der Karten öffnen auf der Übersicht erst nach einigen Sekunden, unter Last nach mehr als 5 s
   const pv = page.locator("forecast-solar-card");
-  await expect(pv.getByText("PV-Prognose")).toBeVisible();
+  await expect(pv.getByText("PV-Prognose")).toBeVisible({ timeout: SOCKETS_OPEN });
   await expect(pv.getByTestId("forecast-today")).toContainText("kWh");
   await expect(pv.getByTestId("forecast-tomorrow")).toHaveText(/morgen \d+(,\d)? kWh$/);
   await expect(pv.getByRole("img")).toHaveAttribute("aria-label", /^Prognose \d+ kWh/);
   await expect(pv.getByRole("link", { name: "Forecast.Solar" })).toBeVisible();
 
   const price = page.locator("tibber-prices");
-  await expect(price.getByText("Strompreis · Tibber")).toBeVisible();
+  await expect(price.getByText("Strompreis · Tibber")).toBeVisible({ timeout: SOCKETS_OPEN });
   await expect(price.locator("rect")).toHaveCount(24);
   await expect(price.getByTestId("tibber-current")).toHaveText(/^\d+,\d ct$/);
   await expect(price.getByTestId("tibber-hint")).toHaveText("jetzt · günstigste Stunde 13–14 Uhr");
