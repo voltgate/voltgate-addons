@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.2.0 (2026-12-20)
+
 - go-e-Wallboxen erscheinen jetzt unter „Gefunden im Netzwerk“ und lassen sich mit einem Klick
   anlegen, mit Modell, Seriennummer und Firmware. Das klappt auch, solange die HTTP-API v2 in der
   go-e-App noch aus ist; der Verbindungstest erinnert dich dann daran

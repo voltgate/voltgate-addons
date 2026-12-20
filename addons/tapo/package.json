@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/addon-tapo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "TP-Link Tapo smart plugs (P100/P110/P115) over KLAP and TPAP",

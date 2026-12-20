@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.2.0 (2026-12-20)
+
 - Tapo-Steckdosen erscheinen jetzt unter „Gefunden im Netzwerk“. Nach der ersten Steckdose ist die
   E-Mail deines TP-Link-Kontos schon eingetragen, nur das Passwort gibst du jedes Mal ein. Lampen,
   Kameras und Steckdosen im Werkszustand erscheinen nicht
