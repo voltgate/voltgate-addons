@@ -1,5 +1,6 @@
-// Seite „evcc-Import“: Anleitung zum Kopieren der evcc.db, Upload, Zuordnung mit Vorschlägen,
-// Vorschau, Import mit Fortschritt (Long-Poll auf `state?after=<version>`, ohne Timer) und Bericht
+// Seite „evcc-Import“: Link zur Checkliste für den Umstieg, Anleitung zum Kopieren der evcc.db, Upload,
+// Zuordnung mit Vorschlägen, Vorschau, Import mit Fortschritt (Long-Poll auf `state?after=<version>`,
+// ohne Timer) und Bericht
 import type { ConsumerList } from "@voltgate/sdk/schema";
 import { apiErrorText, LiveController, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing } from "lit";
@@ -12,6 +13,9 @@ import "./result.js";
 import { importStyles } from "./styles.js";
 
 const SCP_COMMAND = "scp pi:/var/lib/evcc/evcc.db .";
+/** Anleitung für den Umstieg von evcc in der Dokumentation von voltgate */
+export const MIGRATION_GUIDE_URL =
+  "https://github.com/voltgate/voltgate/blob/main/docs/migration-from-evcc.md";
 const MB = 1024 * 1024;
 
 export class ImportPage extends LitElement {
@@ -87,6 +91,12 @@ export class ImportPage extends LitElement {
   private renderUpload() {
     const t = this.ctx.t;
     return html`<voltgate-card heading=${t("evcc-import.upload.title")}>
+      <p data-testid="guide">
+        ${t("evcc-import.guide.text")}
+        <a href=${MIGRATION_GUIDE_URL} target="_blank" rel="noopener noreferrer"
+          >${t("evcc-import.guide.link")}</a
+        >
+      </p>
       <p>${t("evcc-import.intro")}</p>
       <pre><code>${SCP_COMMAND}</code></pre>
       <p class="hint">${t("evcc-import.scpHint")}</p>

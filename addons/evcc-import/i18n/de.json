@@ -2,6 +2,10 @@
   "name": "evcc-Import",
   "description": "Übernimmt Verlauf (Viertelstunden und Tage) und Ladevorgänge aus einer evcc.db",
   "nav": "evcc-Import",
+  "guide": {
+    "text": "Wechselst du ganz von evcc zu voltgate? Schritt für Schritt mit Schattenbetrieb:",
+    "link": "Checkliste für den Umstieg"
+  },
   "intro": "Übernimmt den Verlauf und die Ladevorgänge aus evcc. Kopiere zuerst die Datenbank von deinem Raspberry Pi auf diesen Rechner:",
   "scpHint": "„pi“ durch Benutzer und Adresse des Pi ersetzen. Bei Docker liegt die Datei im Datenverzeichnis des Containers. evcc darf dabei weiterlaufen.",
   "upload": {

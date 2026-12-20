@@ -2,6 +2,10 @@
   "name": "evcc import",
   "description": "Imports history (quarter hours and days) and charging sessions from an evcc.db",
   "nav": "evcc import",
+  "guide": {
+    "text": "Moving from evcc to voltgate completely? Step by step with shadow mode:",
+    "link": "Checklist for the switch"
+  },
   "intro": "Imports history and charging sessions from evcc. First copy the database from your Raspberry Pi to this computer:",
   "scpHint": "Replace “pi” with the user and address of the Pi. With Docker the file is in the container's data directory. evcc may keep running.",
   "upload": {

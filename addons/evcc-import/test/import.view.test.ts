@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ImportState, Preview, Report, SourceItem } from "../src/types.js";
 import "../src/views/import.js";
-import type { ImportPage } from "../src/views/import.js";
+import { MIGRATION_GUIDE_URL, type ImportPage } from "../src/views/import.js";
 
 /** Ordner des Addons, unabhängig vom Arbeitsverzeichnis von Vitest */
 const ADDON = resolve(import.meta.dirname, "..");
@@ -72,6 +72,15 @@ async function mount(api: (path: string, init?: ViewApiInit) => unknown) {
 const inner = (v: RenderedView<ImportPage>, tag: string) => v.query(tag)?.shadowRoot ?? undefined;
 
 describe("Seite evcc-Import", () => {
+  it("verlinkt die Checkliste für den Umstieg in einem neuen Tab", async () => {
+    const v = await mount(() => state({}));
+    const link = v.query<HTMLAnchorElement>('[data-testid="guide"] a')!;
+    expect(link.textContent?.trim()).toBe("Checkliste für den Umstieg");
+    expect(link.getAttribute("href")).toBe(MIGRATION_GUIDE_URL);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
   it("erklärt das Kopieren und schlägt die Zuordnung nach Namen vor", async () => {
     const v = await mount(() => state({}));
     expect(v.root.textContent).toContain("scp pi:/var/lib/evcc/evcc.db .");
