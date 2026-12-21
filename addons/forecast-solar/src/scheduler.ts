@@ -36,8 +36,9 @@ export class RequestScheduler {
     this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
   }
 
-  add(id: string, job: PlaneJob): void {
-    this.entries.set(id, { job, due: 0 });
+  /** Neue Fläche; `due` = frühester Zeitpunkt der ersten Abfrage (Standard sofort) */
+  add(id: string, job: PlaneJob, due = 0): void {
+    this.entries.set(id, { job, due });
     void this.tick();
   }
 

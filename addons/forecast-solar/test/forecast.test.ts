@@ -8,7 +8,7 @@ import type { DatapointEntry } from "@voltgate/sdk/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { estimateUrl, parseEstimate, type RateLimit } from "../src/api.js";
 import { forecastOf } from "../src/card-model.js";
-import { planeDevice, type PlaneConfig } from "../src/plane.js";
+import { CACHE_PREFIX, KEEP_MS, planeDevice, type PlaneConfig } from "../src/plane.js";
 import { DEFAULT_SPACING_MS, RequestScheduler } from "../src/scheduler.js";
 import { startFakeForecastSolar, type FakeForecastSolar } from "./fake-forecast-solar.js";
 
@@ -198,6 +198,60 @@ describe("Forecast.Solar: Dachfläche", () => {
       ok: true,
       message: { key: "forecast-solar.test.ok", params: { remaining: "2.5", place: "Berlin" } },
     });
+  });
+});
+
+describe("Forecast.Solar: letzter Stand nach einem Neustart", () => {
+  const KEY = `${CACHE_PREFIX}sued`;
+
+  /** Dieselbe Fläche nach einem Neustart: neuer Scheduler, gleicher KV */
+  function restart(ctx: ReturnType<typeof createTestDeviceContext>, config: PlaneConfig) {
+    const s = scheduler(ctx.clock as FakeClock);
+    const handle = planeDevice(ctx, config, () => s);
+    cleanups.push(() => void handle.stop?.());
+    return handle;
+  }
+
+  it("meldet den gespeicherten Stand sofort und fragt erst eine Stunde nach ihm neu ab", async () => {
+    const { fake, ctx, clock, handle } = await plane({});
+    await handle.start?.();
+    await until(() => ctx.kvData.has(KEY));
+    await handle.stop?.();
+    await clock.advanceAsync(10 * 60_000);
+    const published = ctx.published.length;
+    const again = restart(ctx, { kwp: 5, apiUrl: fake.url });
+    await again.start?.();
+    expect(ctx.published.length).toBe(published + 1);
+    expect(ctx.latest("forecast.pv@1").remainingToday).toBe(Math.round(2500 - 1000 / 6));
+    await clock.advanceAsync(45 * 60_000);
+    expect(fake.state.requests).toHaveLength(1);
+    await clock.advanceAsync(10 * 60_000);
+    await until(() => fake.state.requests.length === 2);
+  });
+
+  it("verwirft den Stand nach einer anderen Config oder nach mehr als drei Stunden", async () => {
+    const { fake, ctx, clock, handle } = await plane({});
+    await handle.start?.();
+    await until(() => ctx.kvData.has(KEY));
+    await handle.stop?.();
+    const changed = restart(ctx, { kwp: 6, apiUrl: fake.url });
+    await changed.start?.();
+    await until(() => fake.state.requests.length === 2);
+    expect(fake.state.requests[1]).toBe("/estimate/52.52/13.405/30/0/6");
+    await until(() => (ctx.kvData.get(KEY) as { source: string }).source.endsWith("/6"));
+    await changed.stop?.();
+    await clock.advanceAsync(KEEP_MS + 60_000);
+    const published = ctx.published.length;
+    await restart(ctx, { kwp: 6, apiUrl: fake.url }).start?.();
+    expect(ctx.published.length).toBe(published);
+    await until(() => fake.state.requests.length >= 3);
+  });
+
+  it("speichert den Key der API nicht", async () => {
+    const { ctx, handle } = await plane({ apiKey: "geheim" });
+    await handle.start?.();
+    await until(() => ctx.kvData.has(KEY));
+    expect(JSON.stringify(ctx.kvData.get(KEY))).not.toContain("geheim");
   });
 });
 
