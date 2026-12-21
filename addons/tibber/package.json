@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/addon-tibber",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "Tibber: quarter-hourly prices, Pulse via the Tibber API (WebSocket) or the local bridge (SML)",

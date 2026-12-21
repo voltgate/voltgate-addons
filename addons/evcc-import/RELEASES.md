@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.0.3 (2026-12-21)
+
 - Die Seite verlinkt die Checkliste für den Umstieg von evcc zu voltgate (Schritt für Schritt mit Schattenbetrieb). Die Übersicht von voltgate zeigt den Link nicht mehr.
 - „Zur Historie“ öffnet den Verlauf von voltgate (ab voltgate 0.6.0 unter einer festen Adresse).
 - Die Seite hat den neuen Seitenkopf von voltgate 0.6.0 mit Titel und Kurzbeschreibung.
