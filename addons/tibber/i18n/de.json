@@ -43,10 +43,20 @@
   },
   "card": {
     "title": "Strompreis · Tibber",
-    "now": "jetzt",
-    "cheapest": "günstigste Stunde {from}–{to} Uhr",
-    "cheapestNow": "jetzt am günstigsten",
-    "tomorrowFrom": "morgen ab {price} ct",
+    "cheapestNow": "jetzt",
+    "hours": "{from}–{to} Uhr",
+    "pending": "ab ca. 13 Uhr",
+    "pendingChart": "Preise für morgen ab ca. 13 Uhr",
+    "chartTwoDays": "Strompreis heute und morgen je Stunde, {min} bis {max} ct/kWh",
+    "stat": {
+      "now": "Jetzt",
+      "cheapest": "Günstigste",
+      "average": "Ø heute",
+      "tomorrowFrom": "Morgen ab",
+      "tomorrow": "Preise morgen",
+      "tomorrowCheapest": "Morgen günstig",
+      "tomorrowAverage": "Ø morgen"
+    },
     "chart": "Strompreis heute je Stunde, {min} bis {max} ct/kWh"
   }
 }

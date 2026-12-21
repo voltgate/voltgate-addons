@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Karte „PV-Prognose“ in der Übersicht im neuen Aufbau wie „Heute“: Diagramm mit Prognose und Ist, darunter eine Leiste mit der Prognose für heute, der Erzeugung bisher, der Abweichung und der Prognose für morgen
+- Beim Anordnen der Übersicht wählst du, ob die Karte einen Tag oder zwei Tage (heute und morgen) zeigt. Bei zwei Tagen steht in der Leiste die Summe beider Tage statt der Abweichung
+- Braucht voltgate 0.15.0
+
 ## 1.1.1 (2026-12-21)
 
 - Nach einem Neustart von voltgate ist die Prognose aller Dachflächen sofort wieder da. Bisher kamen die Flächen nacheinander im Abstand von einigen Minuten zurück, weil Forecast.Solar die Zahl der Abfragen begrenzt. So lange zeigten die Übersicht und die Karte „PV-Prognose“ zu wenig, und Strategien planten mit zu wenig PV. Das Addon merkt sich jetzt den letzten Stand jeder Fläche, höchstens drei Stunden lang, und fragt erst eine Stunde danach neu ab. Nach einer Änderung der Fläche oder des Standorts fragt es sofort neu ab

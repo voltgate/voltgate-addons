@@ -1,17 +1,20 @@
-// Säulen der Preiskarte als SVG: eine Säule je Stunde, Höhe linear zwischen Minimum und Maximum des
-// Tages (mindestens 2 px), aktuelle Stunde in `primary`, günstige (unter dem Mittel) in `step-done`,
-// sonst `border`; darunter 0, 12 und 24 h. Breite aus dem Container.
+// Säulen der Preiskarte als SVG: eine Säule je Stunde über einen oder zwei Tage, Höhe linear
+// zwischen Minimum und Maximum der bekannten Preise (mindestens 2 px), aktuelle Stunde in `primary`,
+// günstige (unter dem Mittel) in `step-done`, sonst `border`; vergangene Stunden blasser. Bei zwei
+// Tagen eine Linie vor der ersten Stunde von morgen (`split`). Breite aus dem Container, Höhe wie
+// alle Tageskarten (`DAY_CHART_HEIGHT`); die Achse zeichnet die Karte.
+import { DAY_CHART_HEIGHT } from "@voltgate/ui";
 import { css, html, LitElement, svg } from "lit";
 import { isCheap, mean, type HourPrice } from "../price-model.js";
 
-const HEIGHT = 46;
-const LABEL_SPACE = 16;
+const HEIGHT = DAY_CHART_HEIGHT;
 const MIN_BAR = 2;
 
 export class TibberPriceBars extends LitElement {
   static override properties = {
     hours: { attribute: false },
     current: { type: Number },
+    split: { type: Number },
     label: { type: String },
     width: { state: true },
   };
@@ -31,21 +34,25 @@ export class TibberPriceBars extends LitElement {
     rect.current {
       fill: var(--voltgate-color-primary);
     }
-    text {
-      fill: var(--voltgate-color-muted);
-      font-size: 11px;
+    rect.past {
+      opacity: 0.45;
+    }
+    line {
+      stroke: var(--voltgate-color-checkbox-border);
     }
   `;
   declare hours: HourPrice[];
   /** Index der aktuellen Stunde, `-1` ohne */
   declare current: number;
+  /** Index der ersten Stunde von morgen, `0` bei einem Tag */
+  declare split: number;
   declare label: string;
   declare width: number;
   private observer?: ResizeObserver;
 
   constructor() {
     super();
-    Object.assign(this, { hours: [], current: -1, label: "", width: 260 });
+    Object.assign(this, { hours: [], current: -1, split: 0, label: "", width: 260 });
   }
 
   override connectedCallback(): void {
@@ -69,13 +76,10 @@ export class TibberPriceBars extends LitElement {
       role="img"
       aria-label=${this.label}
       width=${width}
-      height=${HEIGHT + LABEL_SPACE}
-      viewBox="0 0 ${width} ${HEIGHT + LABEL_SPACE}"
+      height=${HEIGHT}
+      viewBox="0 0 ${width} ${HEIGHT}"
     >
-      ${this.renderBars()}
-      <text x="0" y=${HEIGHT + 14}>0</text>
-      <text x=${width / 2} y=${HEIGHT + 14} text-anchor="middle">12</text>
-      <text x=${width} y=${HEIGHT + 14} text-anchor="end">24 h</text>
+      ${this.renderBars()} ${this.renderSplit()}
     </svg>`;
   }
 
@@ -84,15 +88,32 @@ export class TibberPriceBars extends LitElement {
     const known = prices.filter((price): price is number => price !== null);
     const low = Math.min(...known);
     const span = Math.max(...known) - low;
-    const dayMean = mean(prices);
-    const step = this.width / Math.max(1, this.hours.length);
+    const average = mean(prices);
+    const step = this.step();
     return this.hours.map((hour, i) => {
       if (hour.price === null) return svg``;
       const height = MIN_BAR + (span > 0 ? ((hour.price - low) / span) * (HEIGHT - MIN_BAR) : 0);
-      const kind = i === this.current ? "current" : isCheap(hour.price, dayMean) ? "cheap" : "";
-      return svg`<rect class=${kind} x=${round(i * step + 1)} y=${round(HEIGHT - height)}
-        width=${round(Math.max(1, step - 2))} height=${round(height)} rx="2"></rect>`;
+      return svg`<rect class=${this.kindOf(hour.price, i, average)} x=${round(i * step + 1)}
+        y=${round(HEIGHT - height)} width=${round(Math.max(1, step - 2))} height=${round(height)}
+        rx="2"></rect>`;
     });
+  }
+
+  /** Klassen einer Säule: `current` bzw. `cheap`, dazu `past` vor der aktuellen Stunde */
+  private kindOf(price: number, index: number, average: number | null): string {
+    const kind = index === this.current ? "current" : isCheap(price, average) ? "cheap" : "";
+    const past = this.current >= 0 && index < this.current ? "past" : "";
+    return [kind, past].filter(Boolean).join(" ");
+  }
+
+  private renderSplit() {
+    if (this.split <= 0 || this.split >= this.hours.length) return svg``;
+    const x = round(this.split * this.step());
+    return svg`<line data-split x1=${x} y1="0" x2=${x} y2=${HEIGHT}></line>`;
+  }
+
+  private step(): number {
+    return this.width / Math.max(1, this.hours.length);
   }
 }
 

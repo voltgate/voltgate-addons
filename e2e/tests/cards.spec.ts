@@ -70,7 +70,7 @@ test("Übersicht zeigt die Karten PV-Prognose und Strompreis", async ({ page, vo
   const pv = page.locator("forecast-solar-card");
   await expect(pv.getByText("PV-Prognose")).toBeVisible({ timeout: SOCKETS_OPEN });
   await expect(pv.getByTestId("forecast-today")).toContainText("kWh");
-  await expect(pv.getByTestId("forecast-tomorrow")).toHaveText(/morgen \d+(,\d)? kWh$/);
+  await expect(pv.getByTestId("forecast-tomorrow")).toHaveText(/^\d+(,\d)? kWh$/);
   await expect(pv.getByRole("img")).toHaveAttribute("aria-label", /^Prognose \d+ kWh/);
   await expect(pv.getByRole("link", { name: "Forecast.Solar" })).toBeVisible();
 
@@ -78,6 +78,18 @@ test("Übersicht zeigt die Karten PV-Prognose und Strompreis", async ({ page, vo
   await expect(price.getByText("Strompreis · Tibber")).toBeVisible({ timeout: SOCKETS_OPEN });
   await expect(price.locator("rect")).toHaveCount(24);
   await expect(price.getByTestId("tibber-current")).toHaveText(/^\d+,\d ct$/);
-  await expect(price.getByTestId("tibber-hint")).toHaveText("jetzt · günstigste Stunde 13–14 Uhr");
-  await expect(price.getByTestId("tibber-tomorrow")).toHaveText("morgen ab 12,0 ct");
+  await expect(price.getByTestId("tibber-cheapest")).toHaveText("13–14 Uhr");
+  await expect(price.getByTestId("tibber-tomorrow")).toHaveText("12,0 ct");
+
+  // Beim Anordnen (nur am Desktop) zwei Tage wählen; die Wahl bleibt nach dem Neuladen
+  if (test.info().project.name === "mobile") return;
+  await page.getByTestId("arrange").click();
+  await price.getByRole("radio", { name: "2 Tage" }).click();
+  await page.getByTestId("arrange").click();
+  await expect(price.getByRole("radio")).toHaveCount(0);
+  await expect(price.locator("rect")).toHaveCount(48);
+  await expect(price.getByTestId("tibber-tomorrow-average")).toHaveText(/^\d+,\d ct$/);
+  await page.reload();
+  await expect(price.locator("rect")).toHaveCount(48, { timeout: SOCKETS_OPEN });
+  await expect(pv.getByTestId("forecast-deviation")).toBeVisible();
 });

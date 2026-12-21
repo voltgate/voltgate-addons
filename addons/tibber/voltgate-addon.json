@@ -5,7 +5,7 @@
   "name": "tibber.name",
   "description": "tibber.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.43"
+    "voltgate": "^1.0.0-beta.48"
   },
   "categories": ["device", "view"],
   "permissions": {

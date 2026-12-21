@@ -2,6 +2,7 @@ import { renderView, viewApiError } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
 import "../src/views/card.js";
 import type { ForecastSolarCard } from "../src/views/card.js";
+import type { ForecastSolarPvChart } from "../src/views/pv-chart.js";
 
 const H = 3_600_000;
 const Q = 900_000;
@@ -47,64 +48,107 @@ const series = {
   ],
 };
 
+function render(
+  props: Record<string, unknown> = {},
+  api = (path: string): unknown => {
+    if (path.startsWith("/api/v1/history/series?")) return series;
+    throw viewApiError(404, "not-found");
+  },
+) {
+  return renderView<ForecastSolarCard>("forecast-solar-card", props, {
+    live,
+    timezone: "Europe/Berlin",
+    api,
+  });
+}
+
+const axis = (view: { root: ParentNode }) =>
+  [...view.root.querySelectorAll(".day-axis span")].map((span) => span.textContent);
+
 describe("Karte PV-Prognose (Slot dashboard.card)", () => {
-  it("zeigt Prognose heute, bisher mit Abweichung, Diagramm, Legende und morgen", async () => {
-    const view = await renderView<ForecastSolarCard>(
-      "forecast-solar-card",
-      {},
-      {
-        live,
-        timezone: "Europe/Berlin",
-        api: (path) => {
-          if (path.startsWith("/api/v1/history/series?")) return series;
-          throw viewApiError(404, "not-found");
-        },
-      },
-    );
-    await view.waitFor(() => view.text("forecast-hint")?.includes("soFar") || undefined);
+  it("zeigt Diagramm, Achse und die Leiste heute, bisher, Abweichung, morgen", async () => {
+    const view = await render();
+    await view.waitFor(() => (view.text("forecast-actual") === "9 kWh" ? true : undefined));
     expect(view.text("forecast-today")).toBe("18 kWh");
-    expect(view.text("forecast-hint")).toBe(
-      'forecast-solar.card.today · forecast-solar.card.soFar {"energy":"9"} (+20\u00a0%)',
-    );
-    expect(view.text("forecast-tomorrow")).toBe('forecast-solar.card.tomorrow {"energy":"18"}');
+    expect(view.text("forecast-deviation")).toBe("+20\u00a0%");
+    expect(view.text("forecast-tomorrow")).toBe("18 kWh");
+    expect(view.query('[data-testid="forecast-today"]')?.className).toBe("lead");
     expect(view.ctx.calls[0]?.path).toBe(
       `/api/v1/history/series?key=pv.power&from=${MIDNIGHT}&to=${NOW}&resolution=15m`,
     );
-    const chart = view.query("forecast-solar-pv-chart")!;
+    const chart = view.query<HTMLElement & { from: number; to: number }>(
+      "forecast-solar-pv-chart",
+    )!;
+    expect([chart.from, chart.to]).toEqual([MIDNIGHT, MIDNIGHT + 24 * H]);
     const svg = chart.shadowRoot!.querySelector("svg")!;
     expect(svg.getAttribute("role")).toBe("img");
+    expect(svg.getAttribute("height")).toBe("80");
     expect(svg.getAttribute("aria-label")).toBe(
       'forecast-solar.card.chartActual {"forecast":"18","actual":"9"}',
     );
     expect(chart.shadowRoot!.querySelector(".actual-line")!.getAttribute("d")).not.toBe("");
-    expect(chart.shadowRoot!.querySelector("[data-now]")).not.toBeNull();
-    expect([...chart.shadowRoot!.querySelectorAll("text")].map((t) => t.textContent)).toEqual([
-      "06",
-      "12",
-      "18",
-    ]);
+    expect(chart.shadowRoot!.querySelector('[data-line="now"]')).not.toBeNull();
+    expect(chart.shadowRoot!.querySelector('[data-line="split"]')).toBeNull();
+    expect(axis(view)).toEqual(["0", "6", "12", "18", "24 h"]);
     const link = view.query("a")!;
     expect(link.getAttribute("href")).toBe("https://forecast.solar/");
     expect(link.getAttribute("title")).toBe("The restful API for solar production forecast data");
     expect(link.textContent).toBe("Forecast.Solar");
-    expect(view.root.textContent).toContain("forecast-solar.card.forecast");
-    expect(view.root.textContent).toContain("forecast-solar.card.actual");
+    expect(view.query(".day-legend")?.textContent).toContain("forecast-solar.card.forecast");
+    expect(view.query(".day-legend")?.textContent).toContain("forecast-solar.card.actual");
+    expect(view.query("voltgate-card")?.hasAttribute("fill")).toBe(true);
+  });
+
+  it("zwei Tage: Diagramm bis morgen 24 Uhr mit Tagesgrenze, in der Leiste zusammen statt Abweichung", async () => {
+    const view = await render({ options: { days: 2 } });
+    await view.waitFor(() => (view.text("forecast-actual") === "9 kWh" ? true : undefined));
+    const chart = view.query<ForecastSolarPvChart>("forecast-solar-pv-chart")!;
+    expect([chart.from, chart.split, chart.to]).toEqual([
+      MIDNIGHT,
+      MIDNIGHT + 24 * H,
+      MIDNIGHT + 48 * H,
+    ]);
+    await chart.updateComplete;
+    expect(chart.shadowRoot!.querySelector('[data-line="split"]')).not.toBeNull();
+    expect(chart.shadowRoot!.querySelector("svg")!.getAttribute("aria-label")).toBe(
+      'forecast-solar.card.chartTwoDays {"forecast":"18","tomorrow":"18"}',
+    );
+    const labels = [...view.root.querySelectorAll(".stat-strip dt")].map((dt) => dt.textContent);
+    expect(labels).toEqual([
+      "forecast-solar.card.stat.today",
+      "forecast-solar.card.stat.actual",
+      "forecast-solar.card.stat.tomorrow",
+      "forecast-solar.card.stat.total",
+    ]);
+    expect(view.text("forecast-total")).toBe("36 kWh");
+    expect(view.text("forecast-deviation")).toBeUndefined();
+    expect(axis(view)).toEqual(["Today", "12", "Tomorrow", "12", "24 h"]);
+  });
+
+  it("beim Anordnen statt der Quelle der Zeitraum; die Wahl geht als Ereignis an die Übersicht", async () => {
+    const view = await render({ arranging: true, options: { days: 1, other: "x" } });
+    expect(view.query("a")).toBeNull();
+    const control = view.query<HTMLElement & { value: string; updateComplete: Promise<unknown> }>(
+      '[data-testid="days"]',
+    )!;
+    expect(control.value).toBe("1");
+    const chosen: unknown[] = [];
+    view.el.addEventListener("voltgate-card-options", (event) =>
+      chosen.push((event as CustomEvent).detail),
+    );
+    await control.updateComplete;
+    control.shadowRoot!.querySelectorAll("button")[1].click();
+    expect(chosen).toEqual([{ options: { days: 2, other: "x" } }]);
   });
 
   it("zeigt ohne Historie nur die Prognose", async () => {
-    const view = await renderView<ForecastSolarCard>(
-      "forecast-solar-card",
-      {},
-      {
-        live,
-        api: () => {
-          throw viewApiError(500, "internal");
-        },
-      },
-    );
+    const view = await render({}, () => {
+      throw viewApiError(500, "internal");
+    });
     await view.waitFor(() => view.ctx.calls.length > 0 || undefined);
     await view.el.updateComplete;
-    expect(view.text("forecast-hint")).toBe("forecast-solar.card.today");
+    expect(view.text("forecast-actual")).toBe("–");
+    expect(view.text("forecast-deviation")).toBe("–");
     const chart = view.query("forecast-solar-pv-chart")!;
     expect(chart.shadowRoot!.querySelector(".actual-line")!.getAttribute("d")).toBe("");
     expect(chart.shadowRoot!.querySelector("svg")!.getAttribute("aria-label")).toBe(

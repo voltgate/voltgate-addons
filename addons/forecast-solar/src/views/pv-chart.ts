@@ -1,12 +1,15 @@
-// Tagesdiagramm der PV-Karte als SVG: Prognose gestrichelt mit heller Fläche, Ist bis jetzt kräftig,
-// Linie für „jetzt“, Grundlinie und Ticks 06/12/18. Breite aus dem Container, Höhe 40 px + 16 px Ticks.
+// Diagramm der PV-Karte als SVG: Prognose gestrichelt mit heller Fläche, Ist bis jetzt kräftig,
+// Linie für „jetzt“, bei zwei Tagen eine Linie an der Tagesgrenze (`split`), Grundlinie. Breite aus
+// dem Container, Höhe wie alle Tageskarten (`DAY_CHART_HEIGHT`), oben frei für die Legende der Karte
+// (`DAY_LEGEND_SPACE`); die Achse zeichnet die Karte.
 import type { ValueSlot } from "@voltgate/sdk/view";
+import { DAY_CHART_HEIGHT, DAY_LEGEND_SPACE } from "@voltgate/ui";
 import { css, html, LitElement, svg } from "lit";
 import { chartPaths, xOf } from "../chart-paths.js";
 
-const HEIGHT = 40;
-const TICK_SPACE = 16;
-const TICKS = [6, 12, 18];
+const HEIGHT = DAY_CHART_HEIGHT;
+/** Höhe der Kurven unter der Legende */
+const PLOT = DAY_CHART_HEIGHT - DAY_LEGEND_SPACE;
 
 export class ForecastSolarPvChart extends LitElement {
   static override properties = {
@@ -15,6 +18,7 @@ export class ForecastSolarPvChart extends LitElement {
     from: { type: Number },
     to: { type: Number },
     now: { type: Number },
+    split: { type: Number },
     label: { type: String },
     width: { state: true },
   };
@@ -47,12 +51,11 @@ export class ForecastSolarPvChart extends LitElement {
       stroke: var(--voltgate-color-muted);
       stroke-dasharray: 2 2;
     }
+    .split {
+      stroke: var(--voltgate-color-checkbox-border);
+    }
     .base {
       stroke: var(--voltgate-color-border);
-    }
-    text {
-      fill: var(--voltgate-color-muted);
-      font-size: 10px;
     }
   `;
   declare forecast: ValueSlot[];
@@ -60,6 +63,8 @@ export class ForecastSolarPvChart extends LitElement {
   declare from: number;
   declare to: number;
   declare now: number;
+  /** Beginn des zweiten Tages, `0` bei einem Tag */
+  declare split: number;
   declare label: string;
   declare width: number;
   private observer?: ResizeObserver;
@@ -67,13 +72,8 @@ export class ForecastSolarPvChart extends LitElement {
   constructor() {
     super();
     Object.assign(this, {
-      forecast: [],
-      actual: [],
-      from: 0,
-      to: 1,
-      now: 0,
-      label: "",
-      width: 270,
+      ...{ forecast: [], actual: [], from: 0, to: 1, now: 0, split: 0 },
+      ...{ label: "", width: 270 },
     });
   }
 
@@ -94,38 +94,30 @@ export class ForecastSolarPvChart extends LitElement {
 
   override render() {
     const { width } = this;
-    const paths = chartPaths(this.forecast, this.actual, this.from, this.to, width, HEIGHT);
+    const paths = chartPaths(this.forecast, this.actual, this.from, this.to, width, PLOT);
     return html`<svg
       role="img"
       aria-label=${this.label}
       width=${width}
-      height=${HEIGHT + TICK_SPACE}
-      viewBox="0 0 ${width} ${HEIGHT + TICK_SPACE}"
+      height=${HEIGHT}
+      viewBox="0 0 ${width} ${HEIGHT}"
     >
-      <path class="forecast-area" d=${paths.forecastArea}></path>
-      <path class="forecast-line" d=${paths.forecastLine}></path>
-      <path class="actual-area" d=${paths.actualArea}></path>
-      <path class="actual-line" d=${paths.actualLine}></path>
-      ${this.renderNow()}
-      <line class="base" x1="0" y1=${HEIGHT} x2=${width} y2=${HEIGHT}></line>
-      ${this.renderTicks()}
+      <g transform="translate(0 ${DAY_LEGEND_SPACE})">
+        <path class="forecast-area" d=${paths.forecastArea}></path>
+        <path class="forecast-line" d=${paths.forecastLine}></path>
+        <path class="actual-area" d=${paths.actualArea}></path>
+        <path class="actual-line" d=${paths.actualLine}></path>
+      </g>
+      ${this.renderLine("split", this.split)} ${this.renderLine("now", this.now)}
+      <line class="base" x1="0" y1=${HEIGHT - 0.5} x2=${width} y2=${HEIGHT - 0.5}></line>
     </svg>`;
   }
 
-  private renderNow() {
-    if (this.now < this.from || this.now >= this.to) return svg``;
-    const x = xOf(this.now, this.from, this.to, this.width);
-    return svg`<line class="now" data-now x1=${x} y1="0" x2=${x} y2=${HEIGHT}></line>`;
-  }
-
-  /** Volle Stunden 06, 12 und 18 (bei Zeitumstellung um eine Stunde verschoben, für die Ticks genügt das) */
-  private renderTicks() {
-    const hour = (this.to - this.from) / 24;
-    return TICKS.map((tick) => {
-      const x = xOf(this.from + tick * hour, this.from, this.to, this.width);
-      const text = String(tick).padStart(2, "0");
-      return svg`<text x=${x} y=${HEIGHT + 13} text-anchor="middle">${text}</text>`;
-    });
+  /** Senkrechte Linie zum Zeitpunkt `ts`, nur innerhalb des Bereichs */
+  private renderLine(kind: "now" | "split", ts: number) {
+    if (ts <= this.from || ts >= this.to) return svg``;
+    const x = xOf(ts, this.from, this.to, this.width);
+    return svg`<line class=${kind} data-line=${kind} x1=${x} y1="0" x2=${x} y2=${HEIGHT}></line>`;
   }
 }
 

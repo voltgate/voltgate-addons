@@ -30,12 +30,17 @@
   },
   "card": {
     "title": "PV-Prognose",
-    "today": "heute",
-    "soFar": "bisher {energy}",
     "forecast": "Prognose",
     "actual": "Ist",
-    "tomorrow": "morgen {energy} kWh",
     "chart": "Prognose {forecast} kWh",
-    "chartActual": "Prognose {forecast} kWh, bisher {actual} kWh"
+    "chartActual": "Prognose {forecast} kWh, bisher {actual} kWh",
+    "chartTwoDays": "Prognose heute {forecast} kWh, morgen {tomorrow} kWh",
+    "stat": {
+      "today": "Heute",
+      "actual": "Bisher",
+      "deviation": "Abweichung",
+      "tomorrow": "Morgen",
+      "total": "Zusammen"
+    }
   }
 }

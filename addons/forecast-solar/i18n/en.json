@@ -30,12 +30,17 @@
   },
   "card": {
     "title": "PV forecast",
-    "today": "today",
-    "soFar": "so far {energy}",
     "forecast": "Forecast",
     "actual": "Actual",
-    "tomorrow": "tomorrow {energy} kWh",
     "chart": "Forecast {forecast} kWh",
-    "chartActual": "Forecast {forecast} kWh, so far {actual} kWh"
+    "chartActual": "Forecast {forecast} kWh, so far {actual} kWh",
+    "chartTwoDays": "Forecast today {forecast} kWh, tomorrow {tomorrow} kWh",
+    "stat": {
+      "today": "Today",
+      "actual": "So far",
+      "deviation": "Deviation",
+      "tomorrow": "Tomorrow",
+      "total": "Total"
+    }
   }
 }

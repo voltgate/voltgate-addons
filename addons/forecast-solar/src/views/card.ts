@@ -1,9 +1,26 @@
-// Karte „PV-Prognose“ für die Übersicht (`dashboard.card`): Prognose für heute groß, daneben die
-// Erzeugung bisher mit Abweichung, Tagesdiagramm (Prognose und Ist), Legende und „morgen“. Tage in der
+// Karte „PV-Prognose“ für die Übersicht (`dashboard.card`), Aufbau wie „Heute“: Diagramm über einen
+// oder zwei Tage (Prognose und Ist, Linien für jetzt und die Tagesgrenze), Zeitachse und unten die
+// Leiste mit heute, bisher, Abweichung bzw. zusammen und morgen. Beim Anordnen wählt der Benutzer
+// im Kopf 1 oder 2 Tage (`options.days`), sonst steht dort der Link auf Forecast.Solar. Tage in der
 // Zeitzone der Anlage, „jetzt“ ist die Core-Zeit aus `site.live`. Ist-Werte aus der Historie, alle
-// fünf Minuten neu; fehlen sie, entfallen nur Ist und „bisher“. Link auf die Quelle Forecast.Solar.
+// fünf Minuten neu; fehlen sie, entfallen nur Ist, bisher und Abweichung.
 import type { DatapointEntry, HistorySeries, SeriesPoint, SiteLive } from "@voltgate/sdk/schema";
-import { LiveController, type ValueSlot, type ViewContext } from "@voltgate/sdk/view";
+import {
+  CARD_OPTIONS_EVENT,
+  LiveController,
+  type CardOptions,
+  type CardOptionsDetail,
+  type ValueSlot,
+  type ViewContext,
+} from "@voltgate/sdk/view";
+import {
+  cardDays,
+  dayAxis,
+  dayCardStyles,
+  daysSwitch,
+  statStrip,
+  type StatItem,
+} from "@voltgate/ui";
 import { css, html, LitElement, nothing } from "lit";
 import {
   actualOf,
@@ -28,54 +45,47 @@ interface Actual {
   points: SeriesPoint[];
 }
 
+/** Werte des Tages in Wh; `null` ohne Ist */
+interface DayValues {
+  today: number;
+  tomorrow: number;
+  actual: number | null;
+  percent: number | null;
+}
+
 export class ForecastSolarCard extends LitElement {
-  static override properties = { ctx: { attribute: false }, actual: { state: true } };
-  static override styles = css`
-    .head {
-      display: flex;
-      align-items: baseline;
-      gap: var(--voltgate-space-2);
-      flex-wrap: wrap;
-    }
-    .value {
-      font-size: var(--voltgate-font-size-title-mobile);
-      font-weight: var(--voltgate-font-weight-heavy);
-      white-space: nowrap;
-    }
-    .hint,
-    .foot {
-      color: var(--voltgate-color-muted);
-      font-size: var(--voltgate-font-size-hint);
-    }
-    forecast-solar-pv-chart {
-      margin: var(--voltgate-space-2) 0 2px;
-    }
-    .foot {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .foot span {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .foot i {
-      width: 14px;
-      border-top: 2px dashed var(--voltgate-color-pv);
-    }
-    .foot i.actual {
-      border-top: 2.5px solid var(--voltgate-color-pv);
-    }
-    .foot .tomorrow {
-      margin-left: auto;
-    }
-    a {
-      color: var(--voltgate-color-muted);
-      font-size: var(--voltgate-font-size-hint);
-    }
-  `;
+  static override properties = {
+    ctx: { attribute: false },
+    arranging: { type: Boolean },
+    options: { attribute: false },
+    actual: { state: true },
+  };
+  static override styles = [
+    dayCardStyles,
+    css`
+      :host {
+        display: block;
+        height: 100%;
+      }
+      a {
+        color: var(--voltgate-color-muted);
+        font-size: var(--voltgate-font-size-hint);
+      }
+      .dash {
+        width: 12px;
+        border-top: 2px dashed var(--voltgate-color-pv);
+      }
+      .solid {
+        width: 12px;
+        border-top: 2.5px solid var(--voltgate-color-pv);
+      }
+    `,
+  ];
   declare ctx: ViewContext;
+  /** Die Übersicht wird angeordnet: Zeitraum wählbar */
+  declare arranging: boolean;
+  /** Einstellungen des Benutzers, `{days: 2}` = heute und morgen */
+  declare options: CardOptions;
   declare actual: Actual | null;
   private loadedAt = 0;
   private readonly entries = new LiveController<DatapointEntry[]>(this, {
@@ -91,6 +101,8 @@ export class ForecastSolarCard extends LitElement {
 
   constructor() {
     super();
+    this.arranging = false;
+    this.options = {};
     this.actual = null;
   }
 
@@ -106,68 +118,112 @@ export class ForecastSolarCard extends LitElement {
     const slots = forecastOf(this.entries.value ?? []).slots;
     if (slots.length === 0) return nothing;
     const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
-    const { t } = this.ctx;
-    return html`<voltgate-card heading=${t("forecast-solar.card.title")}>
-      <a slot="actions" href=${SOURCE_URL} title=${SOURCE_TITLE} target="_blank" rel="noopener"
-        >Forecast.Solar</a
-      >
-      ${this.renderHead(slots, now)} ${this.renderChart(slots, now)} ${this.renderFoot(slots, now)}
+    const days = cardDays(this.options);
+    const values = this.values(slots, now);
+    return html`<voltgate-card fill heading=${this.ctx.t("forecast-solar.card.title")}>
+      ${this.renderHead(days)} ${this.renderChart(slots, now, days, values)} ${dayAxis(days)}
+      ${statStrip(this.stats(values, days))}
     </voltgate-card>`;
   }
 
-  private renderHead(slots: ValueSlot[], now: number) {
-    const total = this.kwh(todayTotal(slots, now, this.ctx.timezone()));
-    return html`<div class="head">
-      <span class="value" data-testid="forecast-today">${total} kWh</span>
-      <span class="hint" data-testid="forecast-hint">${this.hintText(slots, now)}</span>
-    </div>`;
+  /** Beim Anordnen der Zeitraum, sonst die Quelle */
+  private renderHead(days: 1 | 2) {
+    if (this.arranging) return daysSwitch(days, (next) => this.choose(next));
+    return html`<a
+      slot="actions"
+      href=${SOURCE_URL}
+      title=${SOURCE_TITLE}
+      target="_blank"
+      rel="noopener"
+      >Forecast.Solar</a
+    >`;
   }
 
-  /** „heute · bisher 18,4 (+21 %)“; ohne Ist nur „heute“, ohne Prognose bis jetzt ohne Prozent */
-  private hintText(slots: ValueSlot[], now: number): string {
-    const { t } = this.ctx;
+  private values(slots: ValueSlot[], now: number): DayValues {
+    const tz = this.ctx.timezone();
     const actual = this.todayActual(now);
-    if (actual === null) return t("forecast-solar.card.today");
-    const percent = deviation(actual, forecastUntil(slots, now, this.ctx.timezone()));
-    const soFar = t("forecast-solar.card.soFar", { energy: this.kwh(actual, 1) });
-    const diff = percent === null ? "" : ` (${this.percent(percent)})`;
-    return `${t("forecast-solar.card.today")} · ${soFar}${diff}`;
+    const percent = actual === null ? null : deviation(actual, forecastUntil(slots, now, tz));
+    return {
+      today: todayTotal(slots, now, tz),
+      tomorrow: tomorrowTotal(slots, now, tz),
+      actual,
+      percent,
+    };
   }
 
-  private renderChart(slots: ValueSlot[], now: number) {
-    const { from, to } = dayRange(now, this.ctx.timezone());
+  private renderChart(slots: ValueSlot[], now: number, days: 1 | 2, values: DayValues) {
+    const tz = this.ctx.timezone();
+    const { from } = dayRange(now, tz);
+    const second = dayRange(now, tz, 1);
     const actual = this.actual?.from === from ? actualSlots(this.actual.points) : [];
-    return html`<forecast-solar-pv-chart
-      .forecast=${slots}
-      .actual=${actual}
-      from=${from}
-      to=${to}
-      now=${now}
-      label=${this.chartLabel(slots, now)}
-    ></forecast-solar-pv-chart>`;
-  }
-
-  private chartLabel(slots: ValueSlot[], now: number): string {
-    const forecast = this.kwh(todayTotal(slots, now, this.ctx.timezone()));
-    const actual = this.todayActual(now);
-    if (actual === null) return this.ctx.t("forecast-solar.card.chart", { forecast });
-    const params = { forecast, actual: this.kwh(actual, 1) };
-    return this.ctx.t("forecast-solar.card.chartActual", params);
-  }
-
-  private renderFoot(slots: ValueSlot[], now: number) {
-    const { t } = this.ctx;
-    const tomorrow = this.kwh(tomorrowTotal(slots, now, this.ctx.timezone()));
-    return html`<div class="foot">
-      <span><i></i>${t("forecast-solar.card.forecast")}</span>
-      <span><i class="actual"></i>${t("forecast-solar.card.actual")}</span>
-      <span class="tomorrow" data-testid="forecast-tomorrow"
-        ><voltgate-icon name="cloudsun" size="15"></voltgate-icon>${t(
-          "forecast-solar.card.tomorrow",
-          { energy: tomorrow },
-        )}</span
-      >
+    return html`<div class="day-chart">
+      <forecast-solar-pv-chart
+        .forecast=${slots}
+        .actual=${actual}
+        from=${from}
+        to=${days === 2 ? second.to : second.from}
+        now=${now}
+        split=${days === 2 ? second.from : 0}
+        label=${this.chartLabel(values, days)}
+      ></forecast-solar-pv-chart>
+      ${this.renderLegend()}
     </div>`;
+  }
+
+  private renderLegend() {
+    const { t } = this.ctx;
+    return html`<div class="day-legend" aria-hidden="true">
+      <span><i class="dash"></i>${t("forecast-solar.card.forecast")}</span>
+      <span><i class="solid"></i>${t("forecast-solar.card.actual")}</span>
+    </div>`;
+  }
+
+  private chartLabel(values: DayValues, days: 1 | 2): string {
+    const { t } = this.ctx;
+    const forecast = this.kwh(values.today);
+    if (days === 2) {
+      return t("forecast-solar.card.chartTwoDays", {
+        forecast,
+        tomorrow: this.kwh(values.tomorrow),
+      });
+    }
+    if (values.actual === null) return t("forecast-solar.card.chart", { forecast });
+    return t("forecast-solar.card.chartActual", { forecast, actual: this.kwh(values.actual, 1) });
+  }
+
+  /** Leiste: heute, bisher, dann Abweichung und morgen bzw. morgen und zusammen */
+  private stats(values: DayValues, days: 1 | 2): StatItem[] {
+    const actual = values.actual === null ? "–" : `${this.kwh(values.actual, 1)} kWh`;
+    const percent = values.percent === null ? "–" : this.percent(values.percent);
+    const tomorrow = this.stat("tomorrow", `${this.kwh(values.tomorrow)} kWh`);
+    const first = [
+      { ...this.stat("today", `${this.kwh(values.today)} kWh`), lead: true },
+      this.stat("actual", actual),
+    ];
+    if (days === 2) {
+      return [
+        ...first,
+        tomorrow,
+        this.stat("total", `${this.kwh(values.today + values.tomorrow)} kWh`),
+      ];
+    }
+    return [...first, this.stat("deviation", percent), tomorrow];
+  }
+
+  private stat(key: string, value: string): StatItem {
+    return {
+      label: this.ctx.t(`forecast-solar.card.stat.${key}`),
+      value,
+      testId: `forecast-${key}`,
+    };
+  }
+
+  /** Neue Einstellungen an die Übersicht; sie speichert und setzt `options` */
+  private choose(days: 1 | 2): void {
+    const detail: CardOptionsDetail = { options: { ...this.options, days } };
+    this.dispatchEvent(
+      new CustomEvent(CARD_OPTIONS_EVENT, { detail, bubbles: true, composed: true }),
+    );
   }
 
   /** Erzeugung des heutigen Tages bisher [Wh] oder `null` */

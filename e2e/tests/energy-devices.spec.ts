@@ -140,10 +140,11 @@ test("Energiegeräte: go-e, LG ESS und Tibber Pulse lokal ergeben eine geschloss
     .toBe(true);
   expect(ess.state.logins).toBe(1);
 
-  // Die Preiskarte von Tibber zeigt die Stunden des Tages, den Preis jetzt und „morgen ab“
+  // Die Preiskarte von Tibber zeigt die Stunden des Tages, den Preis jetzt und „Morgen ab“
   const card = page.locator("tibber-prices");
   await expect(card.getByText("Strompreis · Tibber")).toBeVisible();
   await expect(card.locator("rect")).toHaveCount(24);
   await expect(card.getByTestId("tibber-current")).toContainText("ct");
-  await expect(card.getByTestId("tibber-tomorrow")).toContainText("morgen ab");
+  await expect(card.getByText("Morgen ab")).toBeVisible();
+  await expect(card.getByTestId("tibber-tomorrow")).toContainText("ct");
 });

@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Karte „Strompreis“ in der Übersicht im neuen Aufbau wie „Heute“: Säulen je Stunde, darunter eine Leiste mit dem Preis jetzt, der günstigsten Stunde, dem Mittel des Tages und dem niedrigsten Preis von morgen
+- Beim Anordnen der Übersicht wählst du, ob die Karte einen Tag oder zwei Tage (heute und morgen) zeigt. Solange Tibber die Preise für morgen noch nicht veröffentlicht hat, steht dort „Preise für morgen ab ca. 13 Uhr“
+- Braucht voltgate 0.15.0
+
 ## 2.1.0 (2026-12-19)
 
 - Tibber Pulse startet beim Einordnen als Netzanschluss

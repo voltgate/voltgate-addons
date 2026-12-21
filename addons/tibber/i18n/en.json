@@ -43,10 +43,20 @@
   },
   "card": {
     "title": "Electricity price · Tibber",
-    "now": "now",
-    "cheapest": "cheapest hour {from}–{to} h",
-    "cheapestNow": "cheapest right now",
-    "tomorrowFrom": "tomorrow from {price} ct",
+    "cheapestNow": "now",
+    "hours": "{from}–{to} h",
+    "pending": "from about 1 pm",
+    "pendingChart": "Prices for tomorrow from about 1 pm",
+    "chartTwoDays": "Electricity price today and tomorrow per hour, {min} to {max} ct/kWh",
+    "stat": {
+      "now": "Now",
+      "cheapest": "Cheapest",
+      "average": "Ø today",
+      "tomorrowFrom": "Tomorrow from",
+      "tomorrow": "Prices tomorrow",
+      "tomorrowCheapest": "Cheapest tomorrow",
+      "tomorrowAverage": "Ø tomorrow"
+    },
     "chart": "Electricity price today per hour, {min} to {max} ct/kWh"
   }
 }
