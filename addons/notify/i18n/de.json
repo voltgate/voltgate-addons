@@ -31,8 +31,8 @@
   },
   "help": {
     "server": "Adresse des ntfy-Servers",
-    "topic": "Name des Themas, das die App abonniert",
-    "token": "Nur für geschützte Themen",
+    "topic": "Name des Themas, das die App abonniert, z. B. voltgate-haus-7k2qf9xw. Ohne Zugangstoken ist ein Thema auf ntfy.sh öffentlich: Wer den Namen kennt, kann mitlesen und dir Nachrichten schicken. Wähle deshalb einen langen, schwer zu erratenden Namen",
+    "token": "Nur für geschützte Themen: reserviertes Thema mit Konto auf ntfy.sh oder eigener ntfy-Server mit Zugriffskontrolle. Leer = öffentliches Thema",
     "botToken": "Token von @BotFather",
     "chatId": "ID des Chats oder der Gruppe (z. B. über @userinfobot)",
     "apiUrl": "Nur für Tests; leer = https://api.telegram.org",
