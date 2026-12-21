@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.1.1 (2026-12-21)
+
 - Nach einem Neustart von voltgate ist die Prognose aller Dachflächen sofort wieder da. Bisher kamen die Flächen nacheinander im Abstand von einigen Minuten zurück, weil Forecast.Solar die Zahl der Abfragen begrenzt. So lange zeigten die Übersicht und die Karte „PV-Prognose“ zu wenig, und Strategien planten mit zu wenig PV. Das Addon merkt sich jetzt den letzten Stand jeder Fläche, höchstens drei Stunden lang, und fragt erst eine Stunde danach neu ab. Nach einer Änderung der Fläche oder des Standorts fragt es sofort neu ab
 
 ## 1.1.0 (2026-12-18)
