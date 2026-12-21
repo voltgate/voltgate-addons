@@ -1,4 +1,5 @@
 {
+  "topicPrefix": "voltgate-home-",
   "name": "Notifications",
   "description": "Reports important events via ntfy, Telegram or a webhook",
   "type": {
@@ -31,7 +32,7 @@
   },
   "help": {
     "server": "Address of the ntfy server",
-    "topic": "Name of the topic the app subscribes to, e.g. voltgate-home-7k2qf9xw. Without an access token, a topic on ntfy.sh is public: anyone who knows the name can read along and send you messages. So choose a long name that is hard to guess",
+    "topic": "Name of the topic the app subscribes to. Without an access token, a topic on ntfy.sh is public: anyone who knows the name can read along and send you messages. So keep the random name",
     "token": "Only for protected topics: a reserved topic with an account on ntfy.sh or your own ntfy server with access control. Empty = public topic",
     "botToken": "Token from @BotFather",
     "chatId": "ID of the chat or group (e.g. via @userinfobot)",

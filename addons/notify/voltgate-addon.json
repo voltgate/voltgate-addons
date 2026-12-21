@@ -5,7 +5,7 @@
   "name": "notify.name",
   "description": "notify.description",
   "engines": {
-    "voltgate": "^1.0.0-beta"
+    "voltgate": "^1.0.0-beta.49"
   },
   "categories": ["function"],
   "permissions": {
@@ -78,7 +78,11 @@
             "label": "notify.field.topic",
             "help": "notify.help.topic",
             "required": true,
-            "group": "channel"
+            "group": "channel",
+            "generate": {
+              "prefix": "notify.topicPrefix",
+              "length": 10
+            }
           },
           {
             "type": "secret",

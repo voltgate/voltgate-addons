@@ -1,5 +1,6 @@
 // Benachrichtigung per Webhook: Die Wallbox des Simulators lädt im Modus „An“, nach dem Abstecken meldet
-// der Webhook das Ende der Sitzung (`session.ended`, Standard eingeschaltet)
+// der Webhook das Ende der Sitzung (`session.ended`, Standard eingeschaltet). ntfy über „Gerät
+// hinzufügen“: zufälliges Thema, „Neu generieren“, Testnachricht und Einordnen als Dienst
 import type { ConsumerDetail } from "@voltgate/sdk/schema";
 import { startFakeReceiver, type FakeReceiver } from "../../addons/notify/test/fake-receiver.js";
 import { CONTROL, expect, test } from "../helpers/fixtures.js";
@@ -55,4 +56,45 @@ test("Webhook: Ende der Ladesitzung wird gemeldet", async ({ page, voltgate }) =
   const events = () => receiver?.requests.map((r) => (r.body as { event?: string }).event) ?? [];
   await expect.poll(events, { timeout: 30_000 }).toContain("session.ended");
   expect(receiver.requests.find((r) => r.path === "/hook")?.method).toBe("POST");
+});
+
+test("ntfy: zufälliges Thema, neu generieren, Testnachricht und Dienst ohne Raum", async ({
+  page,
+  voltgate,
+}) => {
+  receiver = await startFakeReceiver();
+  await voltgate.login(page, "#/devices/new");
+  const dialog = page.getByRole("dialog", { name: "Gerät hinzufügen" });
+  const makers = dialog.getByTestId("makers");
+  await makers.getByRole("button", { name: "Benachrichtigungen" }).click();
+  await makers
+    .getByRole("group", { name: "Benachrichtigungen" })
+    .getByRole("button", { name: "ntfy" })
+    .click();
+
+  // Schritt 2: Server vorbelegt, Thema zufällig; der Button erzeugt ein neues
+  await expect(dialog.getByLabel("Server")).toHaveValue("https://ntfy.sh");
+  const topic = dialog.getByLabel("Thema");
+  await expect(topic).toHaveValue(/^voltgate-haus-[a-z0-9]{10}$/);
+  const first = await topic.inputValue();
+  await dialog.getByRole("button", { name: "Neu generieren" }).click();
+  await expect(topic).toHaveValue(/^voltgate-haus-[a-z0-9]{10}$/);
+  expect(await topic.inputValue()).not.toBe(first);
+  const chosen = await topic.inputValue();
+
+  // Testnachricht an den Fake-Server statt an ntfy.sh, mit dem gewählten Thema
+  await dialog.getByLabel("Server").fill(receiver.url);
+  await dialog.getByRole("button", { name: "Weiter" }).click();
+  const body = () => receiver?.requests[0]?.body as { topic?: string } | undefined;
+  await expect.poll(() => body()?.topic).toBe(chosen);
+
+  // Schritt 3: Dienst ohne Funktion und Raum
+  const form = dialog.getByTestId("asset-form");
+  await expect(form.getByTestId("service-hint")).toBeVisible();
+  await expect(form.getByRole("radio")).toHaveCount(0);
+  await expect(form.getByLabel("Raum")).toHaveCount(0);
+  await form.getByRole("button", { name: "Gerät anlegen" }).click();
+  const assets = async () =>
+    (await voltgate.api(page).get<{ assets: { function: string }[] }>("/api/v1/assets")).assets;
+  await expect.poll(async () => (await assets()).map((a) => a.function)).toEqual(["service"]);
 });
