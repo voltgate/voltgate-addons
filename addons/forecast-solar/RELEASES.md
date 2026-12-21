@@ -4,7 +4,7 @@
 
 - Karte „PV-Prognose“ in der Übersicht im neuen Aufbau wie „Heute“: Diagramm mit Prognose und Ist, darunter eine Leiste mit der Prognose für heute, der Erzeugung bisher, der Abweichung und der Prognose für morgen
 - Beim Anordnen der Übersicht wählst du, ob die Karte einen Tag oder zwei Tage (heute und morgen) zeigt. Bei zwei Tagen steht in der Leiste die Summe beider Tage statt der Abweichung
-- Braucht voltgate 0.15.0
+- Braucht voltgate 0.14.2
 
 ## 1.1.1 (2026-12-21)
 
