@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Karte „Strompreis“: Die Säulen der vergangenen Stunden sind wieder gut zu sehen. Die aktuelle Stunde bleibt farbig markiert
+
 ## 2.2.0 (2026-12-21)
 
 - Karte „Strompreis“ in der Übersicht im neuen Aufbau wie „Heute“: Säulen je Stunde, darunter eine Leiste mit dem Preis jetzt, der günstigsten Stunde, dem Mittel des Tages und dem niedrigsten Preis von morgen

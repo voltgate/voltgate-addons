@@ -58,9 +58,9 @@ describe("Karte Strompreis · Tibber (Slot dashboard.card)", () => {
     expect(rects).toHaveLength(24);
     expect(rects.filter((r) => r.classList.contains("current"))).toHaveLength(1);
     expect(rects[10]?.getAttribute("class")).toBe("current");
-    // Unter dem Mittel des Tages: 12 bis 23 Uhr; vorbei: 0 bis 9 Uhr
+    // Unter dem Mittel des Tages: 12 bis 23 Uhr; vergangene Stunden ohne eigene Klasse
     expect(rects.filter((r) => r.classList.contains("cheap"))).toHaveLength(12);
-    expect(rects.filter((r) => r.classList.contains("past"))).toHaveLength(10);
+    expect(rects[9]?.getAttribute("class")).toBe("");
     expect(bars.shadowRoot!.querySelector("svg")!.getAttribute("aria-label")).toBe(
       'tibber.card.chart {"min":"12,0","max":"30,0"}',
     );

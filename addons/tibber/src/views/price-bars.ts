@@ -34,9 +34,6 @@ export class TibberPriceBars extends LitElement {
     rect.current {
       fill: var(--voltgate-color-primary);
     }
-    rect.past {
-      opacity: 0.45;
-    }
     line {
       stroke: var(--voltgate-color-checkbox-border);
     }
@@ -99,11 +96,9 @@ export class TibberPriceBars extends LitElement {
     });
   }
 
-  /** Klassen einer Säule: `current` bzw. `cheap`, dazu `past` vor der aktuellen Stunde */
+  /** Klasse einer Säule: `current` bzw. `cheap`; vergangene Stunden bleiben voll sichtbar */
   private kindOf(price: number, index: number, average: number | null): string {
-    const kind = index === this.current ? "current" : isCheap(price, average) ? "cheap" : "";
-    const past = this.current >= 0 && index < this.current ? "past" : "";
-    return [kind, past].filter(Boolean).join(" ");
+    return index === this.current ? "current" : isCheap(price, average) ? "cheap" : "";
   }
 
   private renderSplit() {
