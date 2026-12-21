@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.1.0 (2026-12-21)
+
 - ntfy: Beim Anlegen steht im Feld „Thema“ schon ein zufälliger Name wie `voltgate-haus-…` mit zehn Zeichen. Über den Button rechts im Feld erzeugst du einen neuen. So landen die Nachrichten verschiedener Häuser nicht im selben Thema
 - Braucht voltgate 0.16 oder neuer
 
