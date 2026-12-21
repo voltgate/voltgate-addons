@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.0.1 (2026-12-21)
+
 - ntfy: Der Hinweis unter „Thema“ nennt ein Beispiel und erinnert daran, dass ein Thema auf ntfy.sh ohne Zugangstoken öffentlich ist und einen schwer zu erratenden Namen braucht. Der Hinweis unter „Zugangstoken“ erklärt, wann du einen Token brauchst
 
 ## 1.0.0 (2026-12-16)
