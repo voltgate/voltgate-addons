@@ -15,6 +15,7 @@ export const STATUS_KEYS = [
   "psm",
   "pnp",
   "modelStatus",
+  "sse",
 ] as const;
 
 export type ChargerStatus = "idle" | "connected" | "charging" | "complete" | "error";

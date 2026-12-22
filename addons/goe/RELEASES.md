@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- voltgate merkt sich die Seriennummer der Wallbox. Antwortet unter der Adresse plötzlich eine
+  andere Wallbox, etwa nach einer neuen IP-Vergabe im Router, sendet voltgate keine Befehle mehr an
+  sie und zeigt das an der Verbindung an
+- Der Ladestrom wird gegen die Grenzen der Wallbox geprüft (Minimum und Maximum aus der go-e-App).
+  Ein Wert außerhalb wird abgelehnt statt still angepasst
+- Braucht voltgate 0.17.0
+
 ## 1.2.0 (2026-12-20)
 
 - go-e-Wallboxen erscheinen jetzt unter „Gefunden im Netzwerk“ und lassen sich mit einem Klick

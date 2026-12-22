@@ -1,5 +1,6 @@
 // HTTP-Fake einer go-eCharger (API v2) für Tests und E2E: Zustandsmaschine Auto ab → steckt an →
-// lädt → fertig, Freigabe über `frc`, Ladestrom `amp`, Phasenumschaltung `psm`
+// lädt → fertig, Freigabe über `frc`, Ladestrom `amp`, Phasenumschaltung `psm`. Ein Wechsel von
+// `psm` unter Last pausiert die Ladung wie die Firmware (`car` 4, `modelStatus` 23, API #121)
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -21,6 +22,10 @@ export interface FakeGoeState {
   ama: number;
   mca: number;
   psm: number;
+  /** Seriennummer (`sse`) */
+  sse: string;
+  /** So viele Abfragen dauert die Pause nach einem Phasenwechsel unter Last noch */
+  pauseReads: number;
   energyWh: number;
   sessionWh: number;
   /** Pfad und Query jeder Anfrage */
@@ -45,7 +50,8 @@ const WRITABLE = new Set(["frc", "amp", "psm"]);
 export async function startFakeGoe(options: FakeGoeOptions = {}): Promise<FakeGoe> {
   const ama = options.maxCurrent ?? 16;
   const state: FakeGoeState = {
-    ...{ plugged: false, full: false, frc: 0, amp: ama, ama, mca: 6, psm: 2 },
+    ...{ plugged: false, full: false, frc: 0, amp: ama, ama, mca: 6, psm: 2, sse: "123456" },
+    pauseReads: 0,
     ...{ energyWh: 5000, sessionWh: 0, requests: [] },
   };
   const charger = new Charger(state, options);
@@ -83,7 +89,7 @@ class Charger {
   /** Unknown/Error=0, Idle=1, Charging=2, WaitCar=3, Complete=4 */
   get car(): number {
     if (!this.state.plugged) return 1;
-    if (this.state.full) return 4;
+    if (this.state.full || this.state.pauseReads > 0) return 4;
     return this.allowed ? 2 : 3;
   }
 
@@ -110,9 +116,11 @@ class Charger {
     const nrg = [230, 230, 230, 0, ...currents, ...powers, 0, this.power(), 1, 1, 1, 0];
     const base = { alw: this.allowed, car: this.car, amp: state.amp, ama: state.ama };
     const extra = { mca: state.mca, frc: state.frc, nrg, wh: state.sessionWh };
-    const meter = { eto: Math.round(state.energyWh), pnp: this.phases, modelStatus: 3 };
-    const info = { typ: "go-eCharger", sse: "123456", fwv: "56.8" };
+    const modelStatus = state.pauseReads > 0 ? 23 : 3;
+    const meter = { eto: Math.round(state.energyWh), pnp: this.phases, modelStatus };
+    const info = { typ: "go-eCharger", sse: state.sse, fwv: "56.8" };
     const psm = this.options.phaseSwitch === false ? {} : { psm: state.psm };
+    if (state.pauseReads > 0) state.pauseReads--;
     return { ...base, ...extra, ...meter, ...info, ...psm };
   }
 
@@ -133,6 +141,8 @@ class Charger {
       return "invalid json";
     }
     if (typeof value !== "number" || !this.valid(key, value)) return "value out of range";
+    // Phasenwechsel unter Last: die Firmware pausiert die Ladung für zwei Abfragen
+    if (key === "psm" && value !== this.state.psm && this.car === 2) this.state.pauseReads = 2;
     (this.state as unknown as Record<string, number>)[key] = value;
     return true;
   }

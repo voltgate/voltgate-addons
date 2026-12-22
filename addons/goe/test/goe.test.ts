@@ -2,12 +2,15 @@ import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
 import type { MdnsService } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { GoeClient, GoeError } from "../src/client.js";
-import { commandValues, goeCharger, testConnection } from "../src/devices.js";
+import { checkedCurrent, commandValues, goeCharger, testConnection } from "../src/devices.js";
 import { identify } from "../src/discover.js";
 import { chargerStatus, isEnabled, parseStatus, phasesOf } from "../src/readings.js";
 import { startFakeGoe, type FakeGoe, type FakeGoeOptions } from "./fake-goe.js";
 
 let fake: FakeGoe | undefined;
+
+/** Grenzen einer 16-A-Wallbox */
+const LIMITS = { mca: 6, ama: 16 };
 
 afterEach(async () => {
   await fake?.close();
@@ -84,12 +87,23 @@ describe("go-e: Abbildung der Schlüssel", () => {
   });
 
   it("übersetzt Befehle in frc, amp und psm", () => {
-    expect(commandValues("charger@1", "enable", { enabled: true })).toEqual({ frc: 2 });
-    expect(commandValues("charger@1", "enable", { enabled: false })).toEqual({ frc: 1 });
-    expect(commandValues("charger@1", "setCurrent", { current: 9.6 })).toEqual({ amp: 10 });
-    expect(commandValues("charger.phases@1", "setPhases", { phases: 1 })).toEqual({ psm: 1 });
-    expect(commandValues("charger.phases@1", "setPhases", { phases: 3 })).toEqual({ psm: 2 });
-    expect(() => commandValues("charger.phases@1", "setPhases", { phases: 2 })).toThrow();
+    const values = (capability: string, name: string, args: Record<string, unknown>) =>
+      commandValues(capability, name, args, LIMITS);
+    expect(values("charger@1", "enable", { enabled: true })).toEqual({ frc: 2 });
+    expect(values("charger@1", "enable", { enabled: false })).toEqual({ frc: 1 });
+    expect(values("charger@1", "setCurrent", { current: 10 })).toEqual({ amp: 10 });
+    expect(values("charger.phases@1", "setPhases", { phases: 1 })).toEqual({ psm: 1 });
+    expect(values("charger.phases@1", "setPhases", { phases: 3 })).toEqual({ psm: 2 });
+    expect(() => values("charger.phases@1", "setPhases", { phases: 2 })).toThrow();
+  });
+
+  it("nimmt nur ganze Ampere zwischen mca und ama an, ohne zu runden", () => {
+    expect(checkedCurrent(6, LIMITS)).toBe(6);
+    expect(checkedCurrent(16, LIMITS)).toBe(16);
+    for (const current of [5, 17, 9.6, "10", null]) {
+      expect(() => checkedCurrent(current, LIMITS)).toThrow(GoeError);
+    }
+    expect(() => checkedCurrent(10, {})).toThrow(/outside \?–\? A/);
   });
 });
 
@@ -115,12 +129,12 @@ describe("go-e: Gerät am Fake", () => {
     await handle.start?.();
     await settle(ctx);
     fake.plugIn();
-    await handle.command?.("charger@1", "enable", { enabled: true });
     await handle.command?.("charger.phases@1", "setPhases", { phases: 1 });
+    await handle.command?.("charger@1", "enable", { enabled: true });
     await handle.command?.("charger@1", "setCurrent", { current: 12 });
     expect(fake.state.requests.filter((r) => r.startsWith("/api/set"))).toEqual([
-      "/api/set?frc=2",
       "/api/set?psm=1",
+      "/api/set?frc=2",
       "/api/set?amp=12",
     ]);
     expect(ctx.latest("charger.phases@1")).toEqual({ phases: 1 });
@@ -134,10 +148,53 @@ describe("go-e: Gerät am Fake", () => {
       "go-e rejected psm: key not allowed",
     );
     await expect(handle.command?.("charger@1", "setCurrent", { current: 40 })).rejects.toThrow(
-      "value out of range",
+      "current 40 A outside 6–16 A",
     );
     const client = new GoeClient({ host: fake.host, port: fake.port });
     await expect(client.set({ fna: "x" })).rejects.toBeInstanceOf(GoeError);
+  });
+
+  it("lehnt einen Strom außerhalb der Grenzen ab, ohne /api/set aufzurufen", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    for (const current of [5, 17, 9.5]) {
+      await expect(handle.command?.("charger@1", "setCurrent", { current })).rejects.toBeInstanceOf(
+        GoeError,
+      );
+    }
+    expect(fake.state.requests.some((r) => r.startsWith("/api/set"))).toBe(false);
+    await handle.command?.("charger@1", "setCurrent", { current: 7 });
+    expect(fake.state.requests.filter((r) => r.startsWith("/api/set"))).toEqual(["/api/set?amp=7"]);
+    await handle.stop?.();
+  });
+
+  it("meldet die Seriennummer als Kennung im Test und zur Laufzeit", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.identities).toEqual(["123456"]);
+    const client = new GoeClient({ host: fake.host, port: fake.port });
+    expect(await testConnection(client)).toMatchObject({ ok: true, identity: "123456" });
+    await handle.stop?.();
+  });
+
+  it("meldet während der Pause nach einem Phasenwechsel unter Last complete, danach charging", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    await handle.command?.("charger@1", "enable", { enabled: true });
+    expect(ctx.latest("charger@1")).toMatchObject({ status: "charging" });
+    await handle.command?.("charger.phases@1", "setPhases", { phases: 1 });
+    expect(ctx.latest("charger@1")).toMatchObject({ status: "complete" });
+    expect(ctx.latest("meter.power@1").power).toBe(0);
+    await handle.command?.("charger@1", "setCurrent", { current: 10 });
+    expect(ctx.latest("charger@1")).toMatchObject({ status: "complete" });
+    await handle.command?.("charger@1", "setCurrent", { current: 10 });
+    expect(ctx.latest("charger@1")).toMatchObject({ status: "charging", current: 10 });
+    expect(ctx.latest("charger.phases@1")).toEqual({ phases: 1 });
+    await handle.stop?.();
   });
 
   it("meldet ohne psm keine Phasen und ohne HTTP-API v2 einen Hinweis", async () => {
