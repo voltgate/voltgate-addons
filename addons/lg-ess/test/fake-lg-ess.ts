@@ -1,6 +1,6 @@
 // HTTPS-Fake eines LG ESS (Home 8/10 bzw. Home 15) mit selbstsigniertem Zertifikat für Tests
 // und E2E: Anmeldung mit `auth_key`, 405 nach Ablauf der Sitzung, `essinfo/home`, `systeminfo`
-// und `setting/batt` (`backup_soc`)
+// und `setting/batt` (lesen per POST mit den Feldern nach evcc #16637, schreiben per PUT)
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -23,8 +23,16 @@ export interface FakeEssState {
   /** Batterie in W, positiv = Entladen */
   battery: number;
   soc: number;
-  /** Alle gesetzten `backup_soc` in Reihenfolge */
-  backupSoc: number[];
+  /** Backup-Modus des ESS (`backup_setting`) */
+  backupMode: boolean;
+  /** Reserve (`backup_soc`) in % */
+  reserve: number;
+  /** Netzladen (`auto_charge`) */
+  autocharge: boolean;
+  /** Alle Schreibvorgänge auf `setting/batt` in Reihenfolge */
+  writes: BattWrite[];
+  /** Antwort auf das Schreiben: `fail` = Fehlerstatus, `no-status` = Antwort ohne `status` */
+  battAnswer: "success" | "fail" | "no-status";
   logins: number;
   /** `METHODE pfad` jeder Anfrage */
   requests: string[];
@@ -42,6 +50,11 @@ export interface FakeEss {
   close(): Promise<void>;
 }
 
+export interface BattWrite {
+  backupSoc: number;
+  autocharge: boolean;
+}
+
 type Json = Record<string, unknown>;
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
@@ -50,7 +63,8 @@ export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
   const password = options.password ?? "aabbccddeeff";
   const state: FakeEssState = {
     ...{ pv: 4000, load: 1500, battery: -1000, soc: 55 },
-    ...{ backupSoc: [], logins: 0, requests: [] },
+    ...{ backupMode: false, reserve: 20, autocharge: false, writes: [], battAnswer: "success" },
+    ...{ logins: 0, requests: [] },
   };
   const ess = new Ess(options, password, state);
   const tls = { key: fixture("self-signed.key"), cert: fixture("self-signed.crt") };
@@ -87,6 +101,7 @@ class Ess {
     if (!this.authKey || body.auth_key !== this.authKey) return [405, {}];
     if (method === "POST" && path === "/v1/user/essinfo/home") return [200, this.home()];
     if (method === "POST" && path === "/v1/user/setting/systeminfo") return [200, this.info()];
+    if (method === "POST" && path === "/v1/user/setting/batt") return [200, this.settings()];
     if (method === "PUT" && path === "/v1/user/setting/batt") return this.batt(body);
     return [404, { error: "not found" }];
   }
@@ -98,10 +113,26 @@ class Ess {
     return [200, { status: "success", auth_key: this.authKey }];
   }
 
+  /** Wie die Firmware: Zahlen und Schalter als Strings */
+  private settings(): Json {
+    const { backupMode, reserve, autocharge } = this.state;
+    return {
+      ...{ status: "success", alg_setting: "1", backup_setting: backupMode ? "on" : "off" },
+      ...{ backup_soc: String(reserve), auto_charge: autocharge ? "1" : "0" },
+      ...{ safety_soc: "5", winter_setting: "off", winter_status: "off" },
+    };
+  }
+
   private batt(body: Json): [number, Json] {
-    if (body.backupmode !== "on" || body.autocharge !== "1") return [400, { status: "fail" }];
-    this.state.backupSoc.push(Number(body.backup_soc));
-    return [200, { status: "success" }];
+    const soc = Number(body.backup_soc);
+    const valid = body.backupmode === "on" && ["0", "1"].includes(String(body.autocharge));
+    if (!valid || !Number.isInteger(soc) || soc < 0 || soc > 100) return [400, { status: "fail" }];
+    const answer = this.state.battAnswer;
+    if (answer === "fail") return [200, { status: "fail" }];
+    const write = { backupSoc: soc, autocharge: body.autocharge === "1" };
+    this.state.writes.push(write);
+    Object.assign(this.state, { backupMode: true, reserve: soc, autocharge: write.autocharge });
+    return [200, answer === "no-status" ? {} : { status: "success" }];
   }
 
   private info(): Json {

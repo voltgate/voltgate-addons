@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+- „Normal“ und „Halten“ laden nicht mehr aus dem Netz; nur „Laden“ schaltet das Netzladen des ESS
+  ein. „Halten“ hält mindestens den Mindest-Ladestand + 1 %
+- Den Modus liest voltgate jetzt vom Speicher (alle 30 Sekunden und nach jedem Befehl). Änderst du
+  Reserve oder Netzladen in der LG-App, zeigt voltgate den passenden Modus
+- Nach einem Absturz oder Neustart während des Wechsels von „Halten“ auf „Normal“ bleibt der
+  Speicher nicht mehr auf 100 % Reserve mit Netzladen stehen. Beim Beenden wartet das Addon, bis der
+  Zielwert geschrieben ist
+- Lehnt der Speicher eine Einstellung ab oder antwortet ohne Bestätigung, meldet voltgate den Befehl
+  als gescheitert
+
 ## 2.1.0 (2026-12-19)
 
 - Beim Einordnen schlägt voltgate für das ESS Speicher und Erzeuger (PV) vor, für den Netzzähler den

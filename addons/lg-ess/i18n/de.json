@@ -6,7 +6,7 @@
     "lg-ess-grid": "LG ESS Netzzähler"
   },
   "typeHelp": {
-    "ess": "Liefert PV-Leistung und Batterie (Home 8/10 und Home 15, das Modell erkennt der Test). Beim Einordnen entstehen daraus zwei Geräte: Speicher und Erzeuger (PV). Den Netzbezug des ESS als eigenes Gerät „LG ESS Netzzähler“ anlegen; beide teilen sich die Anmeldung.",
+    "ess": "Liefert PV-Leistung und Batterie (Home 8/10 und Home 15, das Modell erkennt der Test). Beim Einordnen entstehen daraus zwei Geräte: Speicher und Erzeuger (PV). Den Netzbezug des ESS als eigenes Gerät „LG ESS Netzzähler“ anlegen; beide teilen sich die Anmeldung. Zum Steuern setzt voltgate den Backup-Modus, die Reserve und das Netzladen des ESS. Änderst du sie in der LG-App, zeigt voltgate den passenden Modus; ohne Strategie setzt es den Speicher wieder auf „normal“.",
     "grid": "Netzleistung, wie sie das ESS misst (Modell wird erkannt). Teilt sich die Anmeldung mit dem Gerät für PV und Batterie."
   },
   "field": {
@@ -21,8 +21,8 @@
   "help": {
     "password": "Meist die MAC-Adresse des ESS in Kleinbuchstaben ohne Doppelpunkte (Typenschild oder Router)",
     "insecureTls": "Das ESS verwendet ein selbstsigniertes Zertifikat; die Prüfung gilt nur für dieses Gerät als ausgeschaltet",
-    "minSoc": "Reserve, die der Speicher im Modus „normal“ hält",
-    "maxSoc": "Ladestand, bis zu dem der Speicher im Modus „laden“ aus dem Netz lädt"
+    "minSoc": "Reserve, die der Speicher im Modus „normal“ hält. „normal“ und „halten“ laden nicht aus dem Netz, nur „laden“",
+    "maxSoc": "Ladestand, bis zu dem der Speicher im Modus „laden“ aus dem Netz lädt. Nur dieser Modus lädt aus dem Netz"
   },
   "test": {
     "ok": "{model} erreicht, Firmware {firmware}, Batterie steuerbar",

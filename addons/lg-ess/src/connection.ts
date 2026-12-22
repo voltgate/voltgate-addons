@@ -1,6 +1,8 @@
 // Eine Verbindung je ESS (Host, Port, Passwort) für alle Geräte des Addons: PV/Batterie und
 // Netzzähler teilen sich Anmeldung und Abfrage, damit sie sich nicht gegenseitig abmelden
+import type { BatteryTarget } from "./control.js";
 import { EssError, EssHttp } from "./http.js";
+import { parseBatterySettings, type BatterySettings } from "./readings.js";
 import { EssSession } from "./session.js";
 
 export interface EssConnectionOptions {
@@ -10,6 +12,8 @@ export interface EssConnectionOptions {
   insecureTls: boolean;
   now: () => number;
 }
+
+const BATT_PATH = "/v1/user/setting/batt";
 
 /** So lange gilt eine Antwort von `essinfo/home` für alle Geräte */
 const SHARE_MS = 1_000;
@@ -40,14 +44,26 @@ export class EssConnection {
     return this.session.call("POST", "/v1/user/setting/systeminfo");
   }
 
-  /** Reserve der Batterie setzen (wie evcc: `backupmode` an, `autocharge` an) */
-  async setBackupSoc(soc: number): Promise<void> {
-    const body = { backupmode: "on", backup_soc: String(soc), autocharge: "1" };
-    const answer = (await this.session.call("PUT", "/v1/user/setting/batt", body)) as {
-      status?: unknown;
-    } | null;
-    if (typeof answer?.status === "string" && answer.status !== "success")
-      throw new EssError("control", `backup_soc ${soc} rejected (${answer.status})`);
+  /** Backup-Modus, Reserve und Netzladen, wie sie das ESS gerade hat */
+  async readBatterySettings(): Promise<BatterySettings> {
+    return parseBatterySettings(await this.session.call("POST", BATT_PATH));
+  }
+
+  /**
+   * Reserve und Netzladen setzen (Backup-Modus bleibt an, sonst gilt die Reserve nicht). Nur eine
+   * Antwort mit `status: "success"` zählt als geschrieben
+   */
+  async writeBatterySettings({ backupSoc, autocharge }: BatteryTarget): Promise<void> {
+    const body = {
+      backupmode: "on",
+      backup_soc: String(backupSoc),
+      autocharge: autocharge ? "1" : "0",
+    };
+    const answer = (await this.session.call("PUT", BATT_PATH, body)) as { status?: unknown } | null;
+    if (answer?.status !== "success") {
+      const status = typeof answer?.status === "string" ? answer.status : "no status";
+      throw new EssError("control", `backup_soc ${backupSoc} rejected (${status})`);
+    }
     this.latest = null;
   }
 

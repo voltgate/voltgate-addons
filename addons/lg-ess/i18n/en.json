@@ -6,7 +6,7 @@
     "lg-ess-grid": "LG ESS grid meter"
   },
   "typeHelp": {
-    "ess": "Provides PV power and the battery (Home 8/10 and Home 15, the test detects the model). Placing it creates two devices: storage and producer (PV). Add the grid power of the ESS as its own device “LG ESS grid meter”; both share the login.",
+    "ess": "Provides PV power and the battery (Home 8/10 and Home 15, the test detects the model). Placing it creates two devices: storage and producer (PV). Add the grid power of the ESS as its own device “LG ESS grid meter”; both share the login. To control the battery, voltgate sets the backup mode, the reserve and grid charging of the ESS. If you change them in the LG app, voltgate shows the matching mode; without a strategy it sets the battery back to “normal”.",
     "grid": "Grid power as measured by the ESS (model is detected). Shares the login with the PV and battery device."
   },
   "field": {
@@ -21,8 +21,8 @@
   "help": {
     "password": "Usually the MAC address of the ESS in lower case without colons (type plate or router)",
     "insecureTls": "The ESS uses a self-signed certificate; verification is turned off for this device only",
-    "minSoc": "Reserve the battery keeps in mode “normal”",
-    "maxSoc": "State of charge the battery charges to from the grid in mode “charge”"
+    "minSoc": "Reserve the battery keeps in mode “normal”. “Normal” and “hold” do not charge from the grid, only “charge” does",
+    "maxSoc": "State of charge the battery charges to from the grid in mode “charge”. Only this mode charges from the grid"
   },
   "test": {
     "ok": "{model} reached, firmware {firmware}, battery controllable",

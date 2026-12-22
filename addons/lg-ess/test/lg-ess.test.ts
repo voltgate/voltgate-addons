@@ -1,8 +1,14 @@
 import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { targetSoc, WAKE_UP_MS } from "../src/control.js";
-import { essDevice, essGrid, modeKey, type EssConfig } from "../src/devices.js";
+import { modeOf, targetOf, WAKE_UP_MS, wakeKey } from "../src/control.js";
+import {
+  essDevice,
+  essGrid,
+  legacyModeKey,
+  SETTINGS_INTERVAL_MS,
+  type EssConfig,
+} from "../src/devices.js";
 import { identify } from "../src/discover.js";
 import { detectModel, firmwareBuild, parseHome } from "../src/readings.js";
 import { startFakeEss, type FakeEss, type FakeEssOptions } from "./fake-lg-ess.js";
@@ -28,14 +34,29 @@ async function setup(options: FakeEssOptions, config: Partial<EssConfig> = {}) {
   fake = await startFakeEss(options);
   const clock = new FakeClock();
   const base = { host: fake.host, port: fake.port, password: fake.password, ...config };
-  const create = async (type: "ess" | "grid", id = type, provides = PROVIDES[type]) => {
+  const create = async (
+    type: "ess" | "grid",
+    id = type,
+    provides = PROVIDES[type],
+    kv: Record<string, unknown> = {},
+  ) => {
     const ctx = createTestDeviceContext({ id, clock, provides });
+    for (const [key, value] of Object.entries(kv)) ctx.kvData.set(key, value);
     const deviceType = type === "grid" ? essGrid : essDevice;
     const handle = await deviceType.create(ctx, base);
     handles.push(handle);
     return { ctx, handle };
   };
   return { fake, clock, create };
+}
+
+/** Wartet, bis `done` gilt (echte HTTPS-Anfragen an den Fake) */
+async function until(done: () => boolean) {
+  for (let i = 0; i < 500 && !done(); i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await flushPromises();
+  }
+  expect(done()).toBe(true);
 }
 
 /** Wartet, bis `count` Abfragen fertig sind (echte HTTPS-Anfragen an den Fake) */
@@ -88,12 +109,23 @@ describe("LG ESS: Antwort von essinfo/home", () => {
     expect(firmwareBuild("beta")).toBeNull();
   });
 
-  it("bildet die Modi auf backup_soc ab", () => {
+  it("bildet die Modi auf feste Zielwerte ab; nur „laden“ lädt aus dem Netz", () => {
     const limits = { minSoc: 20, maxSoc: 95 };
-    expect(targetSoc("hold", 55.4, limits)).toBe(56);
-    expect(targetSoc("hold", 100, limits)).toBe(100);
-    expect(targetSoc("charge", 55, limits)).toBe(95);
-    expect(targetSoc("normal", 55, limits)).toBe(20);
+    expect(targetOf("hold", 55.4, limits)).toEqual({ backupSoc: 56, autocharge: false });
+    expect(targetOf("hold", 100, limits)).toEqual({ backupSoc: 100, autocharge: false });
+    expect(targetOf("hold", 10, limits)).toEqual({ backupSoc: 21, autocharge: false });
+    expect(targetOf("charge", 55, limits)).toEqual({ backupSoc: 95, autocharge: true });
+    expect(targetOf("normal", 55, limits)).toEqual({ backupSoc: 20, autocharge: false });
+  });
+
+  it("leitet den Modus aus den Einstellungen des ESS ab", () => {
+    const limits = { minSoc: 20, maxSoc: 95 };
+    const mode = (backup: boolean, backupSoc: number, autocharge: boolean) =>
+      modeOf({ backup, backupSoc, autocharge }, limits);
+    expect(mode(true, 100, true)).toBe("charge");
+    expect(mode(false, 80, false)).toBe("normal");
+    expect(mode(true, 20, false)).toBe("normal");
+    expect(mode(true, 21, false)).toBe("hold");
   });
 });
 
@@ -158,21 +190,132 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     expect(fake.state.logins).toBe(2);
   });
 
-  it("steuert die Batterie mit backup_soc, nach hold 10 s lang 100 %", async () => {
+  it("schreibt je Modus feste Zielwerte und meldet den Modus vom Gerät", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    const modes: unknown[] = [];
+    for (const mode of ["hold", "charge", "normal"]) {
+      await handle.command?.("battery.control@1", "setMode", { mode });
+      modes.push(ctx.latest("battery.control@1").mode);
+    }
+    expect(fake.state.writes).toEqual([
+      { backupSoc: 56, autocharge: false },
+      { backupSoc: 95, autocharge: true },
+      { backupSoc: 20, autocharge: false },
+    ]);
+    expect(modes).toEqual(["hold", "charge", "normal"]);
+  });
+
+  it("„halten“ unter minSoc hält minSoc + 1 und meldet hold", async () => {
+    const { fake, create } = await setup({ model: "home-15" });
+    fake.state.soc = 10;
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
+    expect(fake.state.writes).toEqual([{ backupSoc: 21, autocharge: false }]);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "hold" });
+  });
+
+  it("folgt einer Änderung in der LG-App spätestens nach 30 s", async () => {
+    const { fake, clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
+    Object.assign(fake.state, { backupMode: true, reserve: 60 });
+    clock.advance(SETTINGS_INTERVAL_MS);
+    await settle(ctx, 2);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "hold" });
+    fake.state.autocharge = true;
+    clock.advance(SETTINGS_INTERVAL_MS);
+    await settle(ctx, 3);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "charge" });
+  });
+
+  it("weckt nach „halten“ 10 s lang mit 100 %, sichert das Ziel im KV und meldet dabei charge", async () => {
     const { fake, clock, create } = await setup({ model: "home-8-10" });
     const { ctx, handle } = await create("ess");
     await handle.start?.();
     await settle(ctx);
     await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
-    await handle.command?.("battery.control@1", "setMode", { mode: "charge" });
+    await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
+    expect(fake.state.writes.at(-1)).toEqual({ backupSoc: 100, autocharge: true });
+    expect(ctx.kvData.get(wakeKey("ess"))).toEqual({ backupSoc: 20, autocharge: false });
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "charge" });
+    clock.advance(WAKE_UP_MS);
+    await until(() => ctx.latest("battery.control@1").mode === "normal");
+    expect(fake.state.writes.at(-1)).toEqual({ backupSoc: 20, autocharge: false });
+    expect(ctx.kvData.has(wakeKey("ess"))).toBe(false);
+  });
+
+  it("schreibt beim Stoppen während des Aufweckens das Ziel, bevor stop endet", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
     await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
     await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
-    expect(fake.state.backupSoc).toEqual([56, 95, 56, 100]);
+    await handle.stop?.();
+    expect(fake.state.writes.at(-1)).toEqual({ backupSoc: 20, autocharge: false });
+    expect(ctx.kvData.has(wakeKey("ess"))).toBe(false);
+  });
+
+  it("beendet nach einem Neustart ein gesichertes Aufwecken sofort", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" });
+    Object.assign(fake.state, { backupMode: true, reserve: 100, autocharge: true });
+    const saved = { backupSoc: 20, autocharge: false };
+    const { ctx, handle } = await create("ess", "ess", PROVIDES.ess, { [wakeKey("ess")]: saved });
+    expect(fake.state.writes).toEqual([saved]);
+    expect(ctx.kvData.has(wakeKey("ess"))).toBe(false);
+    await handle.start?.();
+    await settle(ctx);
     expect(ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
-    expect(ctx.kvData.get(modeKey("ess"))).toBe("normal");
+  });
+
+  it("scheitert das Schreiben des Ziels, meldet die nächste Abfrage charge", async () => {
+    const { fake, clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
+    await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
+    fake.state.battAnswer = "fail";
     clock.advance(WAKE_UP_MS);
-    await settle(ctx, 99);
-    expect(fake.state.backupSoc).toEqual([56, 95, 56, 100, 20]);
+    await until(() => ctx.lines.some((line) => line.includes("battery wake-up reset failed")));
+    const polls = ctx.statuses.length;
+    clock.advance(5000);
+    await settle(ctx, polls + 1);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "charge" });
+    expect(ctx.kvData.has(wakeKey("ess"))).toBe(true);
+  });
+
+  it("meldet ein ESS auf 100 % mit Netzladen ohne gesichertes Ziel als charge", async () => {
+    const { fake, create } = await setup({ model: "home-15" });
+    Object.assign(fake.state, { backupMode: true, reserve: 100, autocharge: true });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.latest("battery.control@1")).toEqual({ mode: "charge" });
+  });
+
+  it("eine Antwort ohne status gilt als gescheitert", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" });
+    fake.state.battAnswer = "no-status";
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    await expect(
+      handle.command?.("battery.control@1", "setMode", { mode: "hold" }),
+    ).rejects.toThrow(/no status/);
+  });
+
+  it("entfernt den alten Modus-Schlüssel", async () => {
+    const { create } = await setup({ model: "home-8-10" });
+    const { ctx } = await create("ess", "ess", PROVIDES.ess, { [legacyModeKey("ess")]: "hold" });
+    expect(ctx.kvData.has(legacyModeKey("ess"))).toBe(false);
   });
 
   it("steuert erst ab Firmware-Build 7430", async () => {

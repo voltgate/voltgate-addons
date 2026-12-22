@@ -67,6 +67,49 @@ export function pmsVersionOf(body: unknown): string {
   return version;
 }
 
+/** Einstellungen der Batterie aus `POST /v1/user/setting/batt` (Felder nach evcc #16637) */
+export interface BatterySettings {
+  /** Backup-Modus an (`backup_setting`) */
+  backup: boolean;
+  /** Reserve in % (`backup_soc`) */
+  backupSoc: number;
+  /** Netzladen an (`auto_charge`) */
+  autocharge: boolean;
+}
+
+export function parseBatterySettings(body: unknown): BatterySettings {
+  if (typeof body !== "object" || body === null)
+    throw new EssError("protocol", "setting/batt: no settings in response");
+  const settings = body as Section;
+  return {
+    backup: switchOf(settings, "backup_setting"),
+    backupSoc: numberOf(settings, "backup_soc"),
+    autocharge: switchOf(settings, "auto_charge"),
+  };
+}
+
+const SWITCH_VALUES = new Map<unknown, boolean>([
+  ...([
+    ["on", true],
+    ["1", true],
+    [1, true],
+    [true, true],
+  ] as const),
+  ...([
+    ["off", false],
+    ["0", false],
+    [0, false],
+    [false, false],
+  ] as const),
+]);
+
+/** Schalter als `"on"`/`"off"`, `"1"`/`"0"` oder Zahl; anderes ist ein Fehler */
+function switchOf(section: Section, key: string): boolean {
+  const value = SWITCH_VALUES.get(section[key]);
+  if (value === undefined) throw new EssError("protocol", `${key} missing or not a switch`);
+  return value;
+}
+
 function sectionOf(body: unknown, name: string): Section {
   const section = (body as Section | null)?.[name];
   if (typeof section !== "object" || section === null)
