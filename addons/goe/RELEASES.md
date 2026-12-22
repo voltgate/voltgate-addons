@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.0 (2026-12-22)
+
 - Pausierst du die Wallbox über voltgate (oder lädt sie auf Befehl), bleibt das nach dem Abstecken,
   einem Neustart oder Stromausfall der Wallbox erhalten. Bisher fiel sie dann auf ihre eigene
   Freigabe zurück und lud eventuell ungewollt; voltgate stellt den letzten Zustand wieder her

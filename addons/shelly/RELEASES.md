@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.1.0 (2026-12-22)
+
 - Unvollständige Antworten des Shelly (Schaltzustand fehlt, eine Phase des 3EM ungültig oder ohne
   Leistung) zeigt voltgate als Fehler am Gerät, statt 0 W bzw. „aus“ anzunehmen
 - voltgate merkt sich die MAC-Adresse des Shelly. Antwortet unter der Adresse plötzlich ein anderes

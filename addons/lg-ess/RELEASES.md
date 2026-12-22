@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.2.0 (2026-12-22)
+
 - Der Mindest-Ladestand muss unter dem Ziel-Ladestand liegen. „Verbindung testen“ weist eine
   falsche Einstellung ab; zur Laufzeit lehnt voltgate dann „Laden“ und „Halten“ ab, „Normal“ geht
   immer

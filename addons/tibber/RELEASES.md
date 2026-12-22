@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.2.2 (2026-12-22)
+
 - Hängt der Lesekopf des Pulse und schickt die Bridge immer dasselbe Telegramm, gilt der Netzwert
   nicht mehr als aktuell: voltgate meldet nur neue Telegramme, der Wert veraltet nach kurzer Zeit,
   und die Regelung schaltet nicht mehr nach einer eingefrorenen Messung

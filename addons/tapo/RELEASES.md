@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.0 (2026-12-22)
+
 - Steckdosen, die ihre Leistung nicht im Energiebericht liefern (z. B. P304M), melden sie jetzt
   trotzdem. Liefert eine Steckdose gar keine Leistung, zeigt voltgate einen Fehler statt 0 W
 - voltgate merkt sich die MAC-Adresse der Steckdose. Antwortet unter der Adresse plötzlich ein
