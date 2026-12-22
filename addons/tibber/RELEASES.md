@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.3.0 (2026-12-22)
+
 - Fährst du in der Karte „Strompreis“ mit der Maus über eine Säule, zeigt die Leiste statt des Preises von jetzt die Stunde und ihren Preis
 - Die Karte passt sich wieder ihrer Spalte an, wenn die Übersicht schmaler wird, etwa nach dem Ausklappen der Seitenleiste
 

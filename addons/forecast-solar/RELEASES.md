@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.0 (2026-12-22)
+
 - Fährst du in der Karte „PV-Prognose“ mit der Maus über das Diagramm, zeigt die Leiste statt der Werte für heute die Prognose und die Ist-Erzeugung zu dieser Uhrzeit
 - Die Karte passt sich wieder ihrer Spalte an, wenn die Übersicht schmaler wird, etwa nach dem Ausklappen der Seitenleiste
 
