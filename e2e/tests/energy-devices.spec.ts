@@ -122,7 +122,7 @@ test("Energiegeräte: go-e, LG ESS und Tibber Pulse lokal ergeben eine geschloss
   expect(goe.power()).toBeGreaterThan(0);
 
   // Übersicht: Netz vom Pulse, PV vom ESS; der Verbrauch ist die Bilanz aus Haus und Wallbox
-  await page.getByRole("navigation").getByRole("link", { name: "Übersicht" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Übersicht", exact: true }).click();
   const consumption = page.locator("g[data-node=consumption]");
   await expect(consumption).toBeVisible();
   await expect
