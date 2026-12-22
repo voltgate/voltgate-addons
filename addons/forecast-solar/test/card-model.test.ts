@@ -3,6 +3,7 @@ import { chartPaths, xOf } from "../src/chart-paths.js";
 import {
   actualOf,
   actualSlots,
+  coverageOf,
   dayRange,
   deviation,
   forecastUntil,
@@ -74,5 +75,43 @@ describe("Pfade des PV-Diagramms", () => {
     const paths = chartPaths(hours(-2 * H, 1, 500), [], 0, 4 * H, 400, 40);
     expect(paths).toEqual({ forecastArea: "", forecastLine: "", actualArea: "", actualLine: "" });
     expect(xOf(6 * H, 0, 4 * H, 400)).toBe(400);
+  });
+});
+
+describe("Dachflächen ohne Prognose", () => {
+  const device = (id: string, state: "ok" | "error" | "disabled" = "ok", more = {}) => ({
+    ...{ id, addon: "forecast-solar", type: "forecast-solar-plane", enabled: true },
+    ...{ status: { state, message: null }, ...more },
+  });
+  const slots = (device: string, quality: "good" | "stale" | "error" = "good") => ({
+    ...{ device, capability: "forecast.pv@1", key: "slots", value: [], ts: 0 },
+    quality,
+  });
+
+  it("zählt aktive Flächen des Addons ohne nutzbare Slots", () => {
+    const devices = [
+      device("sued"),
+      device("west", "error"),
+      device("ost"),
+      device("alt", "disabled", { enabled: false }),
+      device("fremd", "ok", { addon: "andere" }),
+      device("plug", "ok", { type: "andere" }),
+    ];
+    const entries = [slots("sued", "stale"), slots("ost", "error")];
+    expect(coverageOf(devices, "forecast-solar", entries)).toEqual({
+      total: 3,
+      missing: 2,
+      failed: true,
+    });
+  });
+
+  it("meldet keinen Fehler, wenn fehlende Flächen nur auf die erste Abfrage warten", () => {
+    const devices = [device("sued"), device("west")];
+    expect(coverageOf(devices, "forecast-solar", [slots("sued")])).toEqual({
+      total: 2,
+      missing: 1,
+      failed: false,
+    });
+    expect(coverageOf([], "forecast-solar", [slots("sued")]).missing).toBe(0);
   });
 });

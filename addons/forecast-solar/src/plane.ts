@@ -145,7 +145,8 @@ export class Plane {
       return { ok: true, message: { key: "forecast-solar.test.ok", params } };
     } catch (err) {
       const error = messageOf(err);
-      return { ok: false, message: { key: "forecast-solar.test.failed", params: { error } } };
+      const key = err instanceof ForecastError && err.pvgis ? "pvgis" : "failed";
+      return { ok: false, message: { key: `forecast-solar.test.${key}`, params: { error } } };
     }
   }
 

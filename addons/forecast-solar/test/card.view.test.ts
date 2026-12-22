@@ -48,15 +48,29 @@ const series = {
   ],
 };
 
+const plane = (id: string, state: "ok" | "error") => ({
+  ...{ id, addon: "forecast-solar", type: "forecast-solar-plane", name: id, enabled: true },
+  ...{ created: 0, provides: ["forecast.pv@1"], model: null, identity: null },
+  status: { state, message: state === "error" ? "Forecast.Solar: no PVGIS data" : null },
+});
+
+/** API der Karte: Historie und Geräte (Standard: beide Flächen ohne Fehler) */
+function apiWith(devices: unknown[] = [plane("sued", "ok"), plane("west", "ok")]) {
+  return (path: string): unknown => {
+    if (path.startsWith("/api/v1/history/series?")) return series;
+    if (path === "/api/v1/devices") return { devices };
+    throw viewApiError(404, "not-found");
+  };
+}
+
 function render(
   props: Record<string, unknown> = {},
-  api = (path: string): unknown => {
-    if (path.startsWith("/api/v1/history/series?")) return series;
-    throw viewApiError(404, "not-found");
-  },
+  api: (path: string) => unknown = apiWith(),
+  data: typeof live = live,
 ) {
   return renderView<ForecastSolarCard>("forecast-solar-card", props, {
-    live,
+    live: data,
+    addon: "forecast-solar",
     timezone: "Europe/Berlin",
     api,
   });
@@ -153,6 +167,43 @@ describe("Karte PV-Prognose (Slot dashboard.card)", () => {
     expect(chart.shadowRoot!.querySelector(".actual-line")!.getAttribute("d")).toBe("");
     expect(chart.shadowRoot!.querySelector("svg")!.getAttribute("aria-label")).toBe(
       'forecast-solar.card.chart {"forecast":"18"}',
+    );
+  });
+
+  it("nennt Flächen ohne Prognose zwischen Diagramm und Leiste", async () => {
+    const devices = [plane("sued", "ok"), plane("west", "ok"), plane("nord", "error")];
+    const view = await render({}, apiWith(devices));
+    await view.waitFor(() => view.query('[data-testid="forecast-missing"]') ?? undefined);
+    const note = view.query('[data-testid="forecast-missing"]')!;
+    expect(note.getAttribute("role")).toBe("status");
+    expect(note.textContent).toContain('forecast-solar.card.missingSome {"missing":1,"total":3}');
+    expect(note.textContent).toContain("forecast-solar.card.failed");
+    expect(note.previousElementSibling?.className).toBe("day-axis");
+    expect(note.nextElementSibling?.className).toBe("stat-strip");
+    expect(view.text("forecast-today")).toBe("18 kWh");
+    note.querySelector("button")!.click();
+    expect(view.ctx.navigated).toEqual(["/devices"]);
+  });
+
+  it("bleibt sichtbar, wenn keine Fläche eine Prognose hat, und zeigt nur den Hinweis", async () => {
+    const devices = [plane("sued", "error"), plane("west", "error")];
+    const empty = { ...live, datapoints: { datapoints: [] } };
+    const view = await render({}, apiWith(devices), empty);
+    await view.waitFor(() => view.query('[data-testid="forecast-missing"]') ?? undefined);
+    const text = view.query('[data-testid="forecast-missing"]')!.textContent;
+    expect(text).toContain("forecast-solar.card.missingAll");
+    expect(text).toContain("forecast-solar.card.failed");
+    expect(view.query("voltgate-card")?.getAttribute("heading")).toBe("forecast-solar.card.title");
+    expect(view.query("forecast-solar-pv-chart")).toBeNull();
+    expect(view.query(".stat-strip")).toBeNull();
+  });
+
+  it("ohne Fehler wartet eine Fläche nur auf ihre erste Abfrage", async () => {
+    const devices = [plane("sued", "ok"), plane("west", "ok"), plane("neu", "ok")];
+    const view = await render({}, apiWith(devices));
+    await view.waitFor(() => view.query('[data-testid="forecast-missing"]') ?? undefined);
+    expect(view.query('[data-testid="forecast-missing"]')!.textContent).not.toContain(
+      "forecast-solar.card.failed",
     );
   });
 

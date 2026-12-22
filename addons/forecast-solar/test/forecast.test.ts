@@ -22,6 +22,7 @@ const PERIODS = {
   "2026-01-12 12:00:00": 999,
 };
 const LIMIT: RateLimit = { period: 3600, limit: 12, remaining: 10, retryAt: null };
+const PVGIS_TEXT = "No PVGIS database available for 52.52, 13.405 (776)";
 
 const fakes: FakeForecastSolar[] = [];
 const cleanups: (() => void)[] = [];
@@ -189,6 +190,44 @@ describe("Forecast.Solar: Dachfläche", () => {
     expect(fake.state.requests).toHaveLength(1);
     await clock.advanceAsync(2 * 60_000);
     await until(() => fake.state.requests.length === 2);
+  });
+
+  it("erkennt fehlende Daten von PVGIS (Code 601): eigener Testtext, Status mit Text der API, neuer Versuch nach 15 min", async () => {
+    const { fake, ctx, clock, handle } = await plane({ declination: 45, azimuth: -45 });
+    fake.state.failure = { status: 400, code: 601, text: PVGIS_TEXT };
+    expect(await handle.test?.()).toEqual({
+      ok: false,
+      message: {
+        key: "forecast-solar.test.pvgis",
+        params: { error: `Forecast.Solar: no PVGIS data, retrying (${PVGIS_TEXT})` },
+      },
+    });
+    await handle.start?.();
+    await until(() => ctx.statuses.length > 0);
+    expect(ctx.statuses[0]).toEqual({
+      state: "error",
+      message: `Forecast.Solar: no PVGIS data, retrying (${PVGIS_TEXT})`,
+    });
+    delete fake.state.failure;
+    await clock.advanceAsync(14 * 60_000);
+    expect(fake.state.requests).toHaveLength(2);
+    await clock.advanceAsync(2 * 60_000);
+    await until(() => ctx.statuses.at(-1)?.state === "ok");
+    expect(ctx.latest("forecast.pv@1").remainingToday).toBe(2250); // Abfrage um 10:45
+  });
+
+  it("erkennt PVGIS auch am Text und meldet andere Fehler wie bisher", async () => {
+    const { fake, handle } = await plane({});
+    fake.state.failure = { status: 500, code: 500, text: "No PVGIS data" };
+    expect((await handle.test?.())?.message?.key).toBe("forecast-solar.test.pvgis");
+    fake.state.failure = { status: 422, code: 422, text: "Invalid azimuth" };
+    expect(await handle.test?.()).toEqual({
+      ok: false,
+      message: {
+        key: "forecast-solar.test.failed",
+        params: { error: "Forecast.Solar: Invalid azimuth" },
+      },
+    });
   });
 
   it("Testnachricht nennt Ort und Rest für heute", async () => {

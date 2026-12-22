@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Verständlicher Hinweis, wenn Forecast.Solar keine Daten von PVGIS bekommt. Das passiert vor allem nach einer Änderung von Neigung oder Ausrichtung, solange PVGIS nicht erreichbar ist. Bisher zeigte der Verbindungstest nur „No PVGIS database available“. Jetzt erklärt er, dass das meist vorübergehend ist, dass du trotzdem speichern kannst und dass voltgate alle 15 Minuten neu abfragt
+- Die Karte „PV-Prognose“ verschwindet nicht mehr, wenn keine Dachfläche eine Prognose hat. Sie sagt dann, dass die Prognose fehlt, und führt zu den Geräten. Fehlt nur ein Teil der Flächen, nennt sie, wie viele, weil die Werte dann zu niedrig sind
+
 ## 1.2.0 (2026-12-21)
 
 - Karte „PV-Prognose“ in der Übersicht im neuen Aufbau wie „Heute“: Diagramm mit Prognose und Ist, darunter eine Leiste mit der Prognose für heute, der Erzeugung bisher, der Abweichung und der Prognose für morgen

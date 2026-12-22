@@ -1,5 +1,6 @@
 // Fake für Forecast.Solar: `GET [/:key]/estimate/:lat/:lon/:dec/:az/:kwp` mit `watt_hours_period` in
-// Ortszeit, `ratelimit` in jeder Antwort und HTTP 429, wenn das Limit erschöpft ist
+// Ortszeit, `ratelimit` in jeder Antwort und HTTP 429, wenn das Limit erschöpft ist; `failure` liefert
+// stattdessen einen Fehler wie bei fehlenden Daten von PVGIS (Code 601)
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -13,6 +14,8 @@ export interface FakeForecastState {
   remaining: number;
   /** `retry-at` der Antwort mit HTTP 429 */
   retryAt: string;
+  /** Fehlerantwort statt Ergebnis (zählt wie eine Abfrage) */
+  failure?: { status: number; code: number; text: string };
 }
 
 export interface FakeForecastSolar {
@@ -46,6 +49,12 @@ export async function startFakeForecastSolar(
     const ok = state.remaining > 0;
     if (ok) state.remaining--;
     const ratelimit = { period: 3600, limit: state.limit, remaining: state.remaining };
+    if (ok && state.failure) {
+      const { status, code, text } = state.failure;
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ result: null, message: { code, type: "error", text, ratelimit } }));
+      return;
+    }
     const message = ok
       ? { code: 0, type: "success", text: "", info: info(state), ratelimit }
       : {

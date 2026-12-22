@@ -26,7 +26,8 @@
   },
   "test": {
     "ok": "Forecast.Solar erreicht ({place}): heute noch {remaining} kWh",
-    "failed": "Fehler: {error}"
+    "failed": "Fehler: {error}",
+    "pvgis": "Forecast.Solar bekommt gerade keine Daten von PVGIS. Das ist meist nur vorübergehend und betrifft neue Werte für Neigung oder Ausrichtung. Du kannst speichern, voltgate fragt alle 15 Minuten neu ab. Hält der Fehler an, prüfe den Standort unter Haus › Standort."
   },
   "card": {
     "title": "PV-Prognose",
@@ -35,6 +36,10 @@
     "chart": "Prognose {forecast} kWh",
     "chartActual": "Prognose {forecast} kWh, bisher {actual} kWh",
     "chartTwoDays": "Prognose heute {forecast} kWh, morgen {tomorrow} kWh",
+    "missingAll": "Noch keine Prognose für deine Dachflächen.",
+    "missingSome": "{missing} von {total} Dachflächen ohne Prognose, die Werte sind zu niedrig.",
+    "failed": "Forecast.Solar meldet einen Fehler, voltgate fragt alle 15 Minuten neu ab.",
+    "devices": "Zu den Geräten",
     "stat": {
       "today": "Heute",
       "actual": "Bisher",

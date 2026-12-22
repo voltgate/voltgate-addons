@@ -1,6 +1,7 @@
 // Daten der Prognosekarte: Summe aller Geräte mit `forecast.pv@1` (wie im Strategie-Abbild des Core),
-// Tagesgrenzen in der Zeitzone der Anlage, Ist-Werte aus der Historie (`pv.power`, 15 Minuten)
-import type { DatapointEntry, SeriesPoint } from "@voltgate/sdk/schema";
+// Tagesgrenzen in der Zeitzone der Anlage, Ist-Werte aus der Historie (`pv.power`, 15 Minuten),
+// Dachflächen ohne Prognose aus der Geräteliste
+import type { DatapointEntry, DeviceInfo, SeriesPoint } from "@voltgate/sdk/schema";
 import {
   addDays,
   dayOf,
@@ -29,7 +30,7 @@ export function mergeEntries(previous: DatapointEntry[] | undefined, payload: un
 export function forecastOf(entries: DatapointEntry[]): CardForecast {
   const usable = entries.filter((entry) => entry.quality !== "error");
   const series = usable
-    .filter((entry) => entry.key === "slots" && Array.isArray(entry.value))
+    .filter(isSlotsEntry)
     .map((entry) => (entry.value as unknown[]).filter(isPowerSlot).map(toValueSlot));
   const remaining = usable
     .filter((entry) => entry.key === "remainingToday" && typeof entry.value === "number")
@@ -38,6 +39,36 @@ export function forecastOf(entries: DatapointEntry[]): CardForecast {
     slots: sumSlots(series),
     remainingToday: remaining.length > 0 ? remaining.reduce((a, b) => a + b, 0) : null,
   };
+}
+
+/** Gerätetyp der Dachflächen dieses Addons */
+export const PLANE_TYPE = "forecast-solar-plane";
+
+/**
+ * Dachflächen ohne nutzbare Prognose. `failed`: Mindestens eine davon meldet einen Fehler (sonst
+ * wartet sie nur auf ihre erste Abfrage).
+ */
+export interface Coverage {
+  total: number;
+  missing: number;
+  failed: boolean;
+}
+
+/**
+ * Aktive Dachflächen des Addons gegen die Datenpunkte. Die Flächen kommen aus der Geräteliste: Nach
+ * einer Änderung der Fläche verwirft der Core ihre Datenpunkte, ohne neue Prognose fehlt sie dort.
+ */
+export function coverageOf(
+  devices: readonly Pick<DeviceInfo, "id" | "addon" | "type" | "enabled" | "status">[],
+  addon: string,
+  entries: readonly DatapointEntry[],
+): Coverage {
+  const planes = devices.filter((d) => d.addon === addon && d.type === PLANE_TYPE && d.enabled);
+  const usable = entries.filter((entry) => entry.quality !== "error" && isSlotsEntry(entry));
+  const withData = new Set(usable.map((entry) => entry.device));
+  const missing = planes.filter((plane) => !withData.has(plane.id));
+  const failed = missing.some((plane) => plane.status.state !== "ok");
+  return { total: planes.length, missing: missing.length, failed };
 }
 
 /** Beginn und Ende des Tages von `now` (+ `offset` Tage) in der Zeitzone `tz` [ms] */
@@ -80,6 +111,10 @@ export function actualSlots(points: readonly SeriesPoint[]): ValueSlot[] {
 export function deviation(actual: number, expected: number): number | null {
   if (!(expected > 0)) return null;
   return Math.round((actual / expected - 1) * 100);
+}
+
+function isSlotsEntry(entry: DatapointEntry): boolean {
+  return entry.key === "slots" && Array.isArray(entry.value);
 }
 
 function isPowerSlot(value: unknown): value is { start: number; end: number; power: number } {

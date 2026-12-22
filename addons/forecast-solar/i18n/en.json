@@ -26,7 +26,8 @@
   },
   "test": {
     "ok": "Forecast.Solar reached ({place}): {remaining} kWh left today",
-    "failed": "Error: {error}"
+    "failed": "Error: {error}",
+    "pvgis": "Forecast.Solar is currently not getting any data from PVGIS. This is usually temporary and affects new tilt or orientation values. You can save, voltgate retries every 15 minutes. If the error persists, check the location under House › Location."
   },
   "card": {
     "title": "PV forecast",
@@ -35,6 +36,10 @@
     "chart": "Forecast {forecast} kWh",
     "chartActual": "Forecast {forecast} kWh, so far {actual} kWh",
     "chartTwoDays": "Forecast today {forecast} kWh, tomorrow {tomorrow} kWh",
+    "missingAll": "No forecast for your roof planes yet.",
+    "missingSome": "{missing} of {total} roof planes without a forecast, the values are too low.",
+    "failed": "Forecast.Solar reports an error, voltgate retries every 15 minutes.",
+    "devices": "Go to devices",
     "stat": {
       "today": "Today",
       "actual": "So far",

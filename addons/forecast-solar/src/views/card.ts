@@ -3,8 +3,17 @@
 // Leiste mit heute, bisher, Abweichung bzw. zusammen und morgen. Beim Anordnen wählt der Benutzer
 // im Kopf 1 oder 2 Tage (`options.days`), sonst steht dort der Link auf Forecast.Solar. Tage in der
 // Zeitzone der Anlage, „jetzt“ ist die Core-Zeit aus `site.live`. Ist-Werte aus der Historie, alle
-// fünf Minuten neu; fehlen sie, entfallen nur Ist, bisher und Abweichung.
-import type { DatapointEntry, HistorySeries, SeriesPoint, SiteLive } from "@voltgate/sdk/schema";
+// fünf Minuten neu; fehlen sie, entfallen nur Ist, bisher und Abweichung. Dachflächen ohne Prognose
+// (Fehler bei Forecast.Solar, erste Abfrage noch offen) nennt ein Hinweis; fehlen alle, zeigt die Karte
+// nur ihn statt zu verschwinden. Die Flächen kommen aus der Geräteliste, ebenfalls alle fünf Minuten.
+import type {
+  DatapointEntry,
+  DeviceInfo,
+  DeviceList,
+  HistorySeries,
+  SeriesPoint,
+  SiteLive,
+} from "@voltgate/sdk/schema";
 import {
   CARD_OPTIONS_EVENT,
   LiveController,
@@ -25,6 +34,7 @@ import { css, html, LitElement, nothing } from "lit";
 import {
   actualOf,
   actualSlots,
+  coverageOf,
   dayRange,
   deviation,
   forecastOf,
@@ -32,6 +42,7 @@ import {
   mergeEntries,
   todayTotal,
   tomorrowTotal,
+  type Coverage,
 } from "../card-model.js";
 import "./pv-chart.js";
 
@@ -59,6 +70,7 @@ export class ForecastSolarCard extends LitElement {
     arranging: { type: Boolean },
     options: { attribute: false },
     actual: { state: true },
+    devices: { state: true },
   };
   static override styles = [
     dayCardStyles,
@@ -79,6 +91,28 @@ export class ForecastSolarCard extends LitElement {
         width: 12px;
         border-top: 2.5px solid var(--voltgate-color-pv);
       }
+      .missing {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin: 8px 0 0;
+        color: var(--voltgate-color-warning);
+        font-size: var(--voltgate-font-size-hint);
+        line-height: 1.4;
+      }
+      .missing voltgate-icon {
+        flex: none;
+        margin-top: 1px;
+      }
+      .missing button {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--voltgate-color-primary);
+        font: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+      }
     `,
   ];
   declare ctx: ViewContext;
@@ -87,6 +121,8 @@ export class ForecastSolarCard extends LitElement {
   /** Einstellungen des Benutzers, `{days: 2}` = heute und morgen */
   declare options: CardOptions;
   declare actual: Actual | null;
+  /** Geräte der Anlage, `null` bis zur ersten Antwort */
+  declare devices: DeviceInfo[] | null;
   private loadedAt = 0;
   private readonly entries = new LiveController<DatapointEntry[]>(this, {
     topic: "datapoints",
@@ -104,26 +140,61 @@ export class ForecastSolarCard extends LitElement {
     this.arranging = false;
     this.options = {};
     this.actual = null;
+    this.devices = null;
   }
 
-  /** Ist-Werte beim ersten bekannten „jetzt“ laden, danach alle fünf Minuten der Anlagenzeit */
+  /** Ist-Werte und Geräte beim ersten bekannten „jetzt“ laden, danach alle fünf Minuten der Anlagenzeit */
   protected override willUpdate(): void {
     const now = this.site.value?.ts;
     if (now === undefined || (this.loadedAt > 0 && now - this.loadedAt < RELOAD_MS)) return;
     this.loadedAt = now;
     void this.loadActual(now);
+    void this.loadDevices();
   }
 
   override render() {
-    const slots = forecastOf(this.entries.value ?? []).slots;
-    if (slots.length === 0) return nothing;
-    const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
+    const entries = this.entries.value ?? [];
+    const slots = forecastOf(entries).slots;
+    const coverage = coverageOf(this.devices ?? [], this.ctx.addon.id, entries);
+    if (slots.length === 0 && coverage.missing === 0) return nothing;
     const days = cardDays(this.options);
-    const values = this.values(slots, now);
+    const forecast = slots.length > 0 ? this.renderForecast(slots, days) : null;
     return html`<voltgate-card fill heading=${this.ctx.t("forecast-solar.card.title")}>
-      ${this.renderHead(days)} ${this.renderChart(slots, now, days, values)} ${dayAxis(days)}
-      ${statStrip(this.stats(values, days))}
+      ${this.renderHead(days)} ${forecast?.chart ?? nothing} ${this.renderMissing(coverage)}
+      ${forecast?.stats ?? nothing}
     </voltgate-card>`;
+  }
+
+  /** Diagramm mit Achse und die Leiste; dazwischen steht der Hinweis auf fehlende Flächen */
+  private renderForecast(slots: ValueSlot[], days: 1 | 2) {
+    const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
+    const values = this.values(slots, now);
+    return {
+      chart: html`${this.renderChart(slots, now, days, values)} ${dayAxis(days)}`,
+      stats: statStrip(this.stats(values, days)),
+    };
+  }
+
+  /** Hinweis auf Dachflächen ohne Prognose mit dem Weg zu den Geräten */
+  private renderMissing(coverage: Coverage) {
+    if (coverage.missing === 0) return nothing;
+    const { t } = this.ctx;
+    const text =
+      coverage.missing === coverage.total
+        ? t("forecast-solar.card.missingAll")
+        : t("forecast-solar.card.missingSome", {
+            missing: coverage.missing,
+            total: coverage.total,
+          });
+    return html`<p class="missing" role="status" data-testid="forecast-missing">
+      <voltgate-icon name="alert" size="14"></voltgate-icon>
+      <span
+        >${text} ${coverage.failed ? t("forecast-solar.card.failed") : nothing}
+        <button type="button" @click=${() => this.ctx.navigate("/devices")}>
+          ${t("forecast-solar.card.devices")}
+        </button></span
+      >
+    </p>`;
   }
 
   /** Beim Anordnen der Zeitraum, sonst die Quelle */
@@ -242,6 +313,16 @@ export class ForecastSolarCard extends LitElement {
     } catch {
       // Bewusst still: Ohne Historie zeigt die Karte nur die Prognose (Plan T4, Phase 5)
       this.actual = null;
+    }
+  }
+
+  /** Ohne Geräteliste entfällt nur der Hinweis auf fehlende Flächen */
+  private async loadDevices(): Promise<void> {
+    try {
+      this.devices = (await this.ctx.api<DeviceList>("/api/v1/devices")).devices;
+    } catch {
+      // Bewusst still wie bei der Historie: Die Karte zeigt die Prognose weiter, nur ohne Hinweis
+      this.devices = null;
     }
   }
 

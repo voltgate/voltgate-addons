@@ -39,13 +39,22 @@ export interface Estimate {
   ratelimit: RateLimit | null;
 }
 
-/** `rateLimit`: Limit erreicht (HTTP 429), `ratelimit` sagt, wann es wieder geht */
+/** Code von Forecast.Solar, wenn PVGIS für den Standort keine Daten liefert */
+export const PVGIS_CODE = 601;
+
+/**
+ * `ratelimit`: Limit erreicht (HTTP 429), sagt, wann es wieder geht. `pvgis`: Forecast.Solar bekommt
+ * von PVGIS keine Daten. Das passiert für neue Werte von Neigung und Ausrichtung, solange PVGIS nicht
+ * erreichbar ist (bekannte Werte kommen aus dem Cache von Forecast.Solar), und dauerhaft für
+ * Standorte außerhalb von PVGIS.
+ */
 export class ForecastError extends Error {
   override name = "ForecastError";
 
   constructor(
     message: string,
     readonly ratelimit: RateLimit | null = null,
+    readonly pvgis = false,
   ) {
     super(message);
   }
@@ -69,12 +78,18 @@ export async function fetchEstimate(
 ): Promise<Estimate> {
   const response = await request(estimateUrl(plane, base));
   const body = (await response.json().catch(() => null)) as ForecastBody | null;
-  const ratelimit = rateLimitOf(body?.message?.ratelimit);
-  if (!response.ok) {
-    const text = body?.message?.text || `HTTP ${response.status}`;
-    throw new ForecastError(`Forecast.Solar: ${text}`, response.status === 429 ? ratelimit : null);
-  }
+  if (!response.ok) throw errorOf(response.status, body);
   return parseEstimate(body, now, timezone);
+}
+
+/** Fehler aus einer Antwort ohne Erfolg, mit Text der API */
+function errorOf(status: number, body: ForecastBody | null): ForecastError {
+  const text = body?.message?.text || `HTTP ${status}`;
+  if (body?.message?.code === PVGIS_CODE || /PVGIS/i.test(text)) {
+    return new ForecastError(`Forecast.Solar: no PVGIS data, retrying (${text})`, null, true);
+  }
+  const ratelimit = status === 429 ? rateLimitOf(body?.message?.ratelimit) : null;
+  return new ForecastError(`Forecast.Solar: ${text}`, ratelimit);
 }
 
 async function request(url: string): Promise<Response> {
@@ -90,6 +105,7 @@ async function request(url: string): Promise<Response> {
 interface ForecastBody {
   result?: { watt_hours_period?: Record<string, number> } | null;
   message?: {
+    code?: number;
     text?: string;
     info?: { timezone?: string; place?: string };
     ratelimit?: Record<string, unknown>;
