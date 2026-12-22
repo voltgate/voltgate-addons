@@ -1,13 +1,15 @@
 // Gerätetyp `tapo-plug`: Schalten (P100/P105) und Leistung (P110/P115), erkannt beim Test; das
-// erkannte Protokoll und die E-Mail des zuletzt angemeldeten Kontos liegen im KV
+// erkannte Protokoll und die E-Mail des zuletzt angemeldeten Kontos liegen im KV. Kennung ist die
+// MAC aus jeder Abfrage, eine Schutzabschaltung der Steckdose ist der Status `error`
 import {
   polledDevice,
   type DeviceContext,
   type DeviceType,
   type TestResult,
 } from "@voltgate/sdk/worker";
-import { DeviceError, TapoClient } from "./client.js";
+import { DeviceError, TapoClient, type DeviceInfo } from "./client.js";
 import { errorMessage } from "./errors.js";
+import { normalizeMac, protectionLogged, reportMac } from "./identity.js";
 import type { ProtocolName } from "./session.js";
 
 /** Als Typ-Alias, damit er zu `SettingValues` passt */
@@ -75,8 +77,10 @@ export const tapoPlug: DeviceType<TapoConfig> = {
   async create(ctx, config) {
     const client = await clientOf(ctx, config);
     const measures = ctx.provides.includes("meter.power@1");
+    const read = protectionLogged(ctx.logger, () => client.getState(measures));
     const poll = async () => {
-      const state = await client.getState(measures);
+      const state = await read();
+      reportMac(ctx, state.mac);
       ctx.publish("switch@1", { on: state.on });
       if (state.power !== null) ctx.publish("meter.power@1", { power: state.power });
     };
@@ -96,17 +100,14 @@ export function modelName(model: string): string {
   return (model.startsWith("Tapo") ? model : `Tapo ${model}`).slice(0, 80);
 }
 
-/** „Verbindung testen“: Modell, Firmware, Protokoll und ob die Steckdose misst */
+/**
+ * „Verbindung testen“: Modell, Firmware, Protokoll, Kennung und ob die Steckdose misst; eine
+ * Schutzabschaltung lässt den Test nicht scheitern
+ */
 export async function testConnection(client: TapoClient): Promise<TestResult> {
   try {
     const info = await client.deviceInfo();
-    const { hasMeter } = await client.getState();
-    const protocol = client.protocol ?? "?";
-    const params = { model: info.model, protocol, firmware: info.firmware };
-    const provides = hasMeter ? ["switch@1", "meter.power@1"] : ["switch@1"];
-    const message = { key: "tapo.test.ok", params };
-    const model = modelName(info.model);
-    return { ok: true, message, provides, model, details: { ...info, protocol } };
+    return okResult(info, await client.measures(), client.protocol ?? "?");
   } catch (err) {
     const key = err instanceof DeviceError && err.kind === "auth" ? "auth" : "failed";
     return {
@@ -114,4 +115,14 @@ export async function testConnection(client: TapoClient): Promise<TestResult> {
       message: { key: `tapo.test.${key}`, params: { error: errorMessage(err) } },
     };
   }
+}
+
+function okResult({ mac, ...info }: DeviceInfo, hasMeter: boolean, protocol: string): TestResult {
+  const params = { model: info.model, protocol, firmware: info.firmware };
+  const provides = hasMeter ? ["switch@1", "meter.power@1"] : ["switch@1"];
+  const message = { key: "tapo.test.ok", params };
+  const result = { ok: true, message, provides, model: modelName(info.model) };
+  const identity = normalizeMac(mac);
+  const details = { ...info, protocol };
+  return identity === null ? { ...result, details } : { ...result, details, identity };
 }

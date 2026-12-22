@@ -65,6 +65,7 @@ describe("Tapo über KLAP", () => {
       details: { name: "Steckdose Keller" },
       provides: BOTH,
       model: "Tapo P110",
+      identity: "aabbccddeeff",
     });
   });
 
@@ -189,5 +190,65 @@ describe("E-Mail des Kontos für die Discovery", () => {
     expect(await handle.test?.()).toMatchObject({ ok: false });
     await flushPromises();
     expect(ctx.kvData.has(EMAIL_KEY)).toBe(false);
+  });
+});
+
+describe("Kennung und Schutzabschaltung", () => {
+  it("meldet die MAC zur Laufzeit und eine andere MAC in der nächsten Abfrage", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.identities).toEqual(["aabbccddeeff"]);
+    fake.state.mac = "11:22:33:44:55:66";
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(ctx.identities).toEqual(["aabbccddeeff", "112233445566"]);
+    await handle.stop?.();
+  });
+
+  it("ohne MAC keine Kennung, weder im Test noch zur Laufzeit", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
+    fake.state.mac = null;
+    expect(await handle.test?.()).not.toHaveProperty("identity");
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.identities).toEqual([]);
+    await handle.stop?.();
+  });
+
+  it.each([
+    { overheated: true },
+    { overheat_status: "overheated" },
+    { power_protection_status: "overloaded" },
+    { overcurrent_status: "lifted" },
+  ])("Schutzabschaltung %o → Status error, Werte im Log", async (fields) => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
+    fake.state.info = fields;
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toEqual({ state: "error", message: "tapo.status.protection" });
+    expect(ctx.latest("switch@1")).toEqual({});
+    expect(ctx.lines.join("\n")).toContain("tapo protection");
+    expect(ctx.lines.join("\n")).toContain(Object.keys(fields)[0]);
+    await handle.stop?.();
+  });
+
+  it("unauffällige Schutzfelder und fehlende Felder → ok", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
+    fake.state.info = {
+      overheated: false,
+      overheat_status: "normal",
+      power_protection_status: "normal",
+      overcurrent_status: "normal",
+    };
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)?.state).toBe("ok");
+    await handle.stop?.();
+  });
+
+  it("Verbindungstest gelingt auch während einer Schutzabschaltung", async () => {
+    const { handle, fake } = await plugFor({ protocol: "KLAP" });
+    fake.state.info = { overheated: true };
+    expect(await handle.test?.()).toMatchObject({ ok: true, identity: "aabbccddeeff" });
   });
 });

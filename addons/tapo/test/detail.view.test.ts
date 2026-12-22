@@ -8,7 +8,8 @@ import type { TapoDeviceDetail } from "../src/views/detail.js";
 function device(addon: string, id = "keller"): DeviceInfo {
   return {
     ...{ id, addon, type: "tapo-plug", name: "Keller", enabled: true, created: 0 },
-    ...{ provides: ["switch@1"], model: null, status: { state: "ok", message: null } },
+    ...{ provides: ["switch@1"], model: null, identity: null },
+    status: { state: "ok", message: null },
   };
 }
 

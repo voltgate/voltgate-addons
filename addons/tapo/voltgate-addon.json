@@ -5,7 +5,7 @@
   "name": "tapo.name",
   "description": "tapo.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.45"
+    "voltgate": "^1.0.0-beta.50"
   },
   "categories": ["device", "view"],
   "permissions": {
@@ -24,6 +24,7 @@
             "type": "host",
             "key": "host",
             "label": "tapo.field.host",
+            "help": "tapo.help.host",
             "required": true
           },
           {

@@ -1,6 +1,7 @@
 // Tapo-Steckdose: Zustand und Leistung lesen, schalten (KLAP oder TPAP).
 // Übernommen aus evcc-addon-switches-tapo (src/server/tapo/client.ts); angepasst: Sitzung über
-// `openSession` (Protokollwahl), Zeit über die Core-Uhr, Geräteangaben für „Verbindung testen“
+// `openSession` (Protokollwahl), Zeit über die Core-Uhr, Geräteangaben für „Verbindung testen“,
+// MAC als Kennung und Schutzabschaltungen aus `get_device_info`
 import { errorMessage, isRecord, TapoTransportError } from "./errors.js";
 import { openSession } from "./protocol.js";
 import type { ProtocolName, SessionOptions, TapoSession } from "./session.js";
@@ -10,12 +11,15 @@ export interface DeviceState {
   /** Leistung in W, null ohne Messung */
   power: number | null;
   hasMeter: boolean;
+  /** MAC aus `get_device_info`; `null`, wenn sie fehlt */
+  mac: string | null;
 }
 
 export interface DeviceInfo {
   model: string;
   name: string;
   firmware: string;
+  mac: string | null;
 }
 
 /** Fehler des Geräts mit verständlicher Meldung für Gerätestatus und Log */
@@ -28,6 +32,15 @@ export class DeviceError extends Error {
     options?: ErrorOptions,
   ) {
     super(message, options);
+  }
+}
+
+/** Schutzabschaltung des Geräts; `values` = gemeldete Schutzfelder (fürs Log) */
+export class ProtectionError extends DeviceError {
+  override name = "ProtectionError";
+
+  constructor(readonly values: Record<string, unknown>) {
+    super("tapo.status.protection");
   }
 }
 
@@ -73,16 +86,26 @@ export class TapoClient {
     return this.protocolName;
   }
 
-  /** `withMeter` = `false`: ohne `get_energy_usage` (Verbindung ohne `meter.power@1`) */
+  /**
+   * `withMeter` = `false`: ohne `get_energy_usage` (Verbindung ohne `meter.power@1`). Eine
+   * Schutzabschaltung wirft `ProtectionError`
+   */
   getState(withMeter = true): Promise<DeviceState> {
     return this.run(async () => {
       const info = await this.call("get_device_info");
       if (typeof info.device_on !== "boolean") {
         throw new DeviceError("get_device_info without device_on");
       }
+      const protection = protectionOf(info);
+      if (protection) throw new ProtectionError(protection);
       const power = withMeter ? await this.readPower() : { power: null, hasMeter: false };
-      return { on: info.device_on, ...power };
+      return { on: info.device_on, mac: macOf(info), ...power };
     });
+  }
+
+  /** Misst die Steckdose? (`get_energy_usage` ohne Fehler -1001/-1002) */
+  measures(): Promise<boolean> {
+    return this.run(async () => (await this.readPower()).hasMeter);
   }
 
   setOn(on: boolean): Promise<void> {
@@ -165,7 +188,32 @@ function infoOf(info: Record<string, unknown>): DeviceInfo {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const name = Buffer.from(text(info.nickname), "base64").toString("utf8");
   const firmware = text(info.fw_ver).split(" ")[0] ?? "";
-  return { model: text(info.model) || "Tapo", name, firmware };
+  return { model: text(info.model) || "Tapo", name, firmware, mac: macOf(info) };
+}
+
+function macOf(info: Record<string, unknown>): string | null {
+  return typeof info.mac === "string" && info.mac !== "" ? info.mac : null;
+}
+
+const PROTECTION_FIELDS = [
+  "overheated",
+  "overheat_status",
+  "power_protection_status",
+  "overcurrent_status",
+] as const;
+
+/** Gemeldete Schutzfelder bei einer Schutzabschaltung, sonst `null`; fehlende Felder = unbekannt */
+export function protectionOf(info: Record<string, unknown>): Record<string, unknown> | null {
+  const overheat = info.overheat_status;
+  const tripped =
+    info.overheated === true ||
+    (overheat !== undefined && overheat !== null && overheat !== "normal") ||
+    info.power_protection_status === "overloaded" ||
+    info.overcurrent_status === "lifted";
+  if (!tripped) return null;
+  return Object.fromEntries(
+    PROTECTION_FIELDS.filter((key) => key in info).map((k) => [k, info[k]]),
+  );
 }
 
 function resultOf(method: string, response: Record<string, unknown>): Record<string, unknown> {

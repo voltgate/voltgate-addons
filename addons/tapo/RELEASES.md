@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+- voltgate merkt sich die MAC-Adresse der Steckdose. Antwortet unter der Adresse plötzlich ein
+  anderes Gerät, etwa nach einer neuen IP-Vergabe im Router, sendet voltgate keine Befehle mehr an
+  es und zeigt das an der Verbindung an. Am besten gibst du jeder Steckdose im Router eine feste
+  Adresse
+- Schaltet die Steckdose sich selbst ab (Überhitzung, Überlast oder Überstrom), zeigt voltgate das
+  als Fehler am Gerät und steuert sie nicht, bis die Steckdose wieder normal meldet
+- Braucht voltgate 0.17.0
+
 ## 1.2.0 (2026-12-20)
 
 - Tapo-Steckdosen erscheinen jetzt unter „Gefunden im Netzwerk“. Nach der ersten Steckdose ist die

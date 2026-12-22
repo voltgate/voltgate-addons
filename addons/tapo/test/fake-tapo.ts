@@ -36,6 +36,10 @@ export interface FakeTapoOptions {
 export interface FakeTapoState {
   on: boolean;
   power: number;
+  /** MAC in `get_device_info` (`null` = Feld fehlt) */
+  mac: string | null;
+  /** Zusätzliche Felder in `get_device_info`, z. B. `{ overheated: true }` */
+  info: Json;
   /** Anmeldungen und Methoden in Reihenfolge, z. B. `klap.handshake1`, `tpap.pake_share`, `get_device_info` */
   calls: string[];
   /** Vergisst alle Sitzungen (wie nach einem Neustart des Geräts) */
@@ -91,6 +95,8 @@ class FakeDevice {
     this.state = {
       on: false,
       power: options.power ?? 12_500,
+      mac: "AA-BB-CC-DD-EE-FF",
+      info: {},
       calls: [],
       dropSessions: () => {
         this.klap = null;
@@ -120,6 +126,8 @@ class FakeDevice {
         model: this.options.model ?? "P110",
         nickname,
         fw_ver: "1.4.8 Build 260804 Rel.045837",
+        ...(this.state.mac === null ? {} : { mac: this.state.mac }),
+        ...this.state.info,
       };
       return { error_code: 0, result: info };
     }

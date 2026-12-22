@@ -12,7 +12,11 @@
     "pollInterval": "Poll interval"
   },
   "help": {
+    "host": "Best use a fixed address in the router (DHCP reservation); if another device gets the address, voltgate notices it by its identity and sends no commands",
     "email": "KLAP only; devices with TPAP check the password only"
+  },
+  "status": {
+    "protection": "Protection shutdown on the device (overload, overtemperature or voltage)"
   },
   "test": {
     "ok": "Tapo {model} reached, protocol {protocol}, firmware {firmware}",
