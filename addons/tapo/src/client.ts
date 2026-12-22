@@ -105,7 +105,7 @@ export class TapoClient {
 
   /** Misst die Steckdose? (`get_energy_usage` ohne Fehler -1001/-1002) */
   measures(): Promise<boolean> {
-    return this.run(async () => (await this.readPower()).hasMeter);
+    return this.run(async () => (await this.energyUsage()) !== null);
   }
 
   setOn(on: boolean): Promise<void> {
@@ -119,17 +119,39 @@ export class TapoClient {
     return this.run(async () => infoOf(await this.call("get_device_info")));
   }
 
+  /**
+   * Leistung in W: `current_power` (mW) aus `get_energy_usage`, fehlt es (z. B. P304M), aus
+   * `get_current_power` (W). Ohne beide wirft es, statt 0 W zu melden.
+   */
   private async readPower(): Promise<Pick<DeviceState, "power" | "hasMeter">> {
+    const usage = await this.energyUsage();
+    if (usage === null) return { power: null, hasMeter: false };
+    if (typeof usage.current_power === "number") {
+      return { power: usage.current_power / 1000, hasMeter: true };
+    }
+    return { power: await this.currentPower(), hasMeter: true };
+  }
+
+  /** Antwort von `get_energy_usage`; `null` = Gerät ohne Messung (Fehler -1001/-1002) */
+  private async energyUsage(): Promise<Record<string, unknown> | null> {
     try {
-      const usage = await this.call("get_energy_usage");
-      const milliwatt = typeof usage.current_power === "number" ? usage.current_power : 0;
-      return { power: milliwatt / 1000, hasMeter: true };
+      return await this.call("get_energy_usage");
     } catch (err) {
-      if (err instanceof TapoStatusError && NO_METER_CODES.has(err.code)) {
-        return { power: null, hasMeter: false };
-      }
+      if (err instanceof TapoStatusError && NO_METER_CODES.has(err.code)) return null;
       throw err;
     }
+  }
+
+  /** `get_current_power` in W; ein Fehlercode des Geräts oder ein fehlendes Feld wirft */
+  private async currentPower(): Promise<number> {
+    let result: Record<string, unknown> = {};
+    try {
+      result = await this.call("get_current_power");
+    } catch (err) {
+      if (!(err instanceof TapoStatusError)) throw err;
+    }
+    if (typeof result.current_power === "number") return result.current_power;
+    throw new DeviceError("no current_power in get_energy_usage or get_current_power");
   }
 
   /** Anfrage mit einmaliger Wiederholung nach Neu-Anmeldung */

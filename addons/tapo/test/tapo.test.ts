@@ -86,6 +86,41 @@ describe("Tapo über KLAP", () => {
     await handle.stop?.();
   });
 
+  it("ruft get_current_power nicht auf, solange get_energy_usage current_power liefert", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP", power: 12_500 });
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(ctx.latest("meter.power@1")).toEqual({ power: 12.5 });
+    expect(fake.state.calls).not.toContain("get_current_power");
+    await handle.stop?.();
+  });
+
+  it("nimmt ohne current_power in get_energy_usage die Leistung aus get_current_power (W)", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP", power: 40_000 });
+    fake.state.energyPower = false;
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(ctx.latest("meter.power@1")).toEqual({ power: 40 });
+    expect(fake.state.calls).toContain("get_current_power");
+    expect(await handle.test?.()).toMatchObject({ ok: true, provides: BOTH });
+    await handle.stop?.();
+  });
+
+  it("meldet error statt 0 W, wenn keine der beiden Methoden current_power liefert", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP", power: 40_000 });
+    Object.assign(fake.state, { energyPower: false, currentPower: false });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({
+      state: "error",
+      message: expect.stringContaining("no current_power in get_energy_usage or get_current_power"),
+    });
+    expect(ctx.published.some((entry) => entry.capability === "meter.power@1")).toBe(false);
+    await handle.stop?.();
+  });
+
   it("meldet ein falsches Passwort", async () => {
     fake = await startFakeTapo({ protocol: "KLAP", password: "anders" });
     const ctx = createTestDeviceContext();

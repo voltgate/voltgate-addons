@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Steckdosen, die ihre Leistung nicht im Energiebericht liefern (z. B. P304M), melden sie jetzt
+  trotzdem. Liefert eine Steckdose gar keine Leistung, zeigt voltgate einen Fehler statt 0 W
 - voltgate merkt sich die MAC-Adresse der Steckdose. Antwortet unter der Adresse plötzlich ein
   anderes Gerät, etwa nach einer neuen IP-Vergabe im Router, sendet voltgate keine Befehle mehr an
   es und zeigt das an der Verbindung an. Am besten gibst du jeder Steckdose im Router eine feste

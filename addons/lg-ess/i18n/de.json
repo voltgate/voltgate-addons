@@ -21,13 +21,14 @@
   "help": {
     "password": "Meist die MAC-Adresse des ESS in Kleinbuchstaben ohne Doppelpunkte (Typenschild oder Router)",
     "insecureTls": "Das ESS verwendet ein selbstsigniertes Zertifikat; die Prüfung gilt nur für dieses Gerät als ausgeschaltet",
-    "minSoc": "Reserve, die der Speicher im Modus „normal“ hält. „normal“ und „halten“ laden nicht aus dem Netz, nur „laden“",
-    "maxSoc": "Ladestand, bis zu dem der Speicher im Modus „laden“ aus dem Netz lädt. Nur dieser Modus lädt aus dem Netz"
+    "minSoc": "Reserve, die der Speicher im Modus „normal“ hält. „normal“ und „halten“ laden nicht aus dem Netz, nur „laden“. Muss unter dem Ziel-Ladestand liegen",
+    "maxSoc": "Ladestand, bis zu dem der Speicher im Modus „laden“ aus dem Netz lädt. Nur dieser Modus lädt aus dem Netz. Muss über dem Mindest-Ladestand liegen"
   },
   "test": {
     "ok": "{model} erreicht, Firmware {firmware}, Batterie steuerbar",
     "okNoControl": "{model} erreicht, Firmware {firmware}, Batterie nicht steuerbar (ab Build 7430)",
     "auth": "Anmeldung abgelehnt: {error}",
-    "failed": "LG ESS nicht erreichbar: {error}"
+    "failed": "LG ESS nicht erreichbar: {error}",
+    "limits": "Mindest-Ladestand ({minSoc} %) muss unter dem Ziel-Ladestand ({maxSoc} %) liegen"
   }
 }

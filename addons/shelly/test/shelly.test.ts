@@ -258,6 +258,52 @@ describe("Shelly Gen1", () => {
   });
 });
 
+describe("Unvollständige Antworten", () => {
+  it("Gen2: switch ohne output meldet error statt „aus“", async () => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2 });
+    fake.state.withoutOutput = true;
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({
+      state: "error",
+      message: expect.stringContaining("switch:0 without output"),
+    });
+    expect(ctx.published.some((entry) => entry.capability === "switch@1")).toBe(false);
+    await handle.stop?.();
+  });
+
+  it.each([
+    ["is_valid: false", { is_valid: false }, "emeter 1 is not valid"],
+    ["ohne power", { power: undefined }, "emeter 1 without power"],
+  ])(
+    "3EM mit %s an einer Phase meldet error statt einer kleineren Summe",
+    async (_, patch, text) => {
+      const { ctx, handle, fake } = await deviceFor({ gen: 1, kind: "em", load: 900 });
+      fake.state.phasePatches = [{}, patch, {}];
+      await handle.start?.();
+      await settle(ctx);
+      expect(ctx.statuses.at(-1)).toMatchObject({
+        state: "error",
+        message: expect.stringContaining(text),
+      });
+      expect(ctx.published.some((entry) => entry.capability === "meter.power@1")).toBe(false);
+      await handle.stop?.();
+    },
+  );
+
+  it("3EM ohne Energiezähler an einer Phase bleibt gültig", () => {
+    const phase = { power: 100, total: 10, total_returned: 1, is_valid: true };
+    const status = { emeters: [phase, { power: 100, is_valid: true }, phase] };
+    expect(meterOfGen1(status, 0)).toEqual({ power: 300, energyImport: 20, energyExport: 2 });
+  });
+
+  it("Gen1-PM mit is_valid: false meldet einen Fehler", () => {
+    expect(() => meterOfGen1({ meters: [{ power: 5, is_valid: false }] }, 0)).toThrow(
+      "meter 0 is not valid",
+    );
+  });
+});
+
 describe("Kennung und Schutzabschaltung", () => {
   it.each([1, 2] as const)("Gen%s: meldet die MAC als Kennung, normalisiert", async (gen) => {
     const { ctx, handle } = await deviceFor({ gen });

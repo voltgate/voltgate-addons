@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Der Mindest-Ladestand muss unter dem Ziel-Ladestand liegen. „Verbindung testen“ weist eine
+  falsche Einstellung ab; zur Laufzeit lehnt voltgate dann „Laden“ und „Halten“ ab, „Normal“ geht
+  immer
 - „Normal“ und „Halten“ laden nicht mehr aus dem Netz; nur „Laden“ schaltet das Netzladen des ESS
   ein. „Halten“ hält mindestens den Mindest-Ladestand + 1 %
 - Den Modus liest voltgate jetzt vom Speicher (alle 30 Sekunden und nach jedem Befehl). Änderst du

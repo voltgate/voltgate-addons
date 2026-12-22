@@ -11,7 +11,9 @@ import { acquireConnection, type EssConnection } from "./connection.js";
 import {
   BATTERY_MODES,
   BatteryControl,
+  limitsOf,
   modeOf,
+  validLimits,
   wakeKey,
   type BatteryMode,
   type BatteryTarget,
@@ -86,7 +88,7 @@ export const essDevice: DeviceType<EssConfig> = {
       () => device.poll(),
       (refresh) => ({
         command: (_capability, _name, args) => device.setMode(args.mode).then(refresh),
-        test: () => testConnection(connection, "ess"),
+        test: () => testConnection(connection, "ess", limitsOf(config)),
       }),
     );
     return withRelease(handle, () => device.stop(), release);
@@ -101,7 +103,7 @@ export const essGrid: DeviceType<EssConfig> = {
       ctx.publish("meter.power@1", { power: parseHome(detectModel(body), body).grid });
     };
     const handle = polledDevice(ctx, intervalOf(config), poll, () => ({
-      test: () => testConnection(connection, "grid"),
+      test: () => testConnection(connection, "grid", limitsOf(config)),
     }));
     return withRelease(handle, release);
   },
@@ -123,7 +125,7 @@ class EssBattery {
     private readonly connection: EssConnection,
     config: EssConfig,
   ) {
-    this.limits = { minSoc: config.minSoc ?? 20, maxSoc: config.maxSoc ?? 95 };
+    this.limits = limitsOf(config);
     this.control = new BatteryControl(
       {
         ...{ clock: ctx.clock, logger: ctx.logger, kv: ctx.addon.kv, key: wakeKey(ctx.id) },
@@ -161,6 +163,7 @@ class EssBattery {
       throw new EssError("control", `Unknown battery mode ${String(mode)}`);
     if (this.controllable === false)
       throw new EssError("control", `Battery control needs PMS build ${CONTROL_MIN_BUILD}`);
+    if (mode !== "normal") this.checkLimits(mode as BatteryMode);
     const soc = this.soc ?? (await this.readSoc());
     const current = this.settings?.value ?? (await this.readSettings());
     await this.control.set(mode as BatteryMode, soc, current);
@@ -168,6 +171,15 @@ class EssBattery {
 
   stop(): Promise<void> {
     return this.control.stop();
+  }
+
+  /** `charge`/`hold` nur mit `minSoc < maxSoc`; `normal` bleibt immer erlaubt (sicherer Zustand) */
+  private checkLimits(mode: BatteryMode): void {
+    if (validLimits(this.limits)) return;
+    const { minSoc, maxSoc } = this.limits;
+    const reason = "minSoc must be below maxSoc";
+    this.ctx.logger.warn("battery mode rejected", { mode, minSoc, maxSoc, reason });
+    throw new EssError("control", `minSoc ${minSoc} % must be below maxSoc ${maxSoc} %`);
   }
 
   /** Modus vom Gerät melden; `fresh` liest die Einstellungen in jedem Fall neu */

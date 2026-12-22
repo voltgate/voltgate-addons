@@ -13,7 +13,7 @@
     "pollInterval": "Abfrageintervall"
   },
   "help": {
-    "host": "IP-Adresse oder Name der Wallbox im lokalen Netz"
+    "host": "IP-Adresse oder Name der Wallbox im lokalen Netz. Fällt die Wallbox auf Neutral zurück (Abstecken, Neustart), stellt voltgate Pause bzw. Laden wieder her."
   },
   "test": {
     "ok": "go-e {model} erreicht, Seriennummer {serial}, Firmware {fw}, mit Phasenumschaltung",

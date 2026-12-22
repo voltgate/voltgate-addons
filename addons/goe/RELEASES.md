@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Pausierst du die Wallbox über voltgate (oder lädt sie auf Befehl), bleibt das nach dem Abstecken,
+  einem Neustart oder Stromausfall der Wallbox erhalten. Bisher fiel sie dann auf ihre eigene
+  Freigabe zurück und lud eventuell ungewollt; voltgate stellt den letzten Zustand wieder her
 - voltgate merkt sich die Seriennummer der Wallbox. Antwortet unter der Adresse plötzlich eine
   andere Wallbox, etwa nach einer neuen IP-Vergabe im Router, sendet voltgate keine Befehle mehr an
   sie und zeigt das an der Verbindung an

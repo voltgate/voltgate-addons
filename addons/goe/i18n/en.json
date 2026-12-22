@@ -13,7 +13,7 @@
     "pollInterval": "Poll interval"
   },
   "help": {
-    "host": "IP address or name of the wallbox in the local network"
+    "host": "IP address or name of the wallbox in the local network. If the wallbox falls back to neutral (unplugging, restart), voltgate restores pause or charging."
   },
   "test": {
     "ok": "go-e {model} reached, serial {serial}, firmware {fw}, with phase switching",

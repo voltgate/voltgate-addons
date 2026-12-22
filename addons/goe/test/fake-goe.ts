@@ -1,6 +1,7 @@
 // HTTP-Fake einer go-eCharger (API v2) für Tests und E2E: Zustandsmaschine Auto ab → steckt an →
 // lädt → fertig, Freigabe über `frc`, Ladestrom `amp`, Phasenumschaltung `psm`. Ein Wechsel von
-// `psm` unter Last pausiert die Ladung wie die Firmware (`car` 4, `modelStatus` 23, API #121)
+// `psm` unter Last pausiert die Ladung wie die Firmware (`car` 4, `modelStatus` 23, API #121).
+// Abstecken setzt `frc` auf Neutral wie die Firmware (API #117); `alw` folgt dann der eigenen Logik.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -30,6 +31,8 @@ export interface FakeGoeState {
   sessionWh: number;
   /** Pfad und Query jeder Anfrage */
   requests: string[];
+  /** Lehnt jeden Schreibzugriff mit „key not allowed“ ab */
+  readOnly: boolean;
 }
 
 export interface FakeGoe {
@@ -52,7 +55,7 @@ export async function startFakeGoe(options: FakeGoeOptions = {}): Promise<FakeGo
   const state: FakeGoeState = {
     ...{ plugged: false, full: false, frc: 0, amp: ama, ama, mca: 6, psm: 2, sse: "123456" },
     pauseReads: 0,
-    ...{ energyWh: 5000, sessionWh: 0, requests: [] },
+    ...{ energyWh: 5000, sessionWh: 0, requests: [], readOnly: false },
   };
   const charger = new Charger(state, options);
   const server = createServer((req, res) => handle(charger, req, res));
@@ -63,7 +66,8 @@ export async function startFakeGoe(options: FakeGoeOptions = {}): Promise<FakeGo
     port,
     state,
     plugIn: () => charger.update(() => Object.assign(state, { plugged: true, sessionWh: 0 })),
-    unplug: () => charger.update(() => Object.assign(state, { plugged: false, full: false })),
+    unplug: () =>
+      charger.update(() => Object.assign(state, { plugged: false, full: false, frc: 0 })),
     finish: () => charger.update(() => (state.full = true)),
     power: () => charger.power(),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
@@ -132,8 +136,7 @@ class Charger {
   }
 
   private apply(key: string, raw: string): true | string {
-    if (!WRITABLE.has(key) || (key === "psm" && this.options.phaseSwitch === false))
-      return "key not allowed";
+    if (!this.writable(key)) return "key not allowed";
     let value: unknown;
     try {
       value = JSON.parse(raw);
@@ -145,6 +148,11 @@ class Charger {
     if (key === "psm" && value !== this.state.psm && this.car === 2) this.state.pauseReads = 2;
     (this.state as unknown as Record<string, number>)[key] = value;
     return true;
+  }
+
+  private writable(key: string): boolean {
+    if (this.state.readOnly || !WRITABLE.has(key)) return false;
+    return key !== "psm" || this.options.phaseSwitch !== false;
   }
 
   private valid(key: string, value: number): boolean {

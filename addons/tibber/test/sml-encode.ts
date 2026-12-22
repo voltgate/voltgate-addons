@@ -60,8 +60,11 @@ export interface MeterValues {
   power: number;
 }
 
-/** Ein Rahmen mit einer GetListResponse (Werte in 0,1 Wh bzw. 0,01 W) */
-export function smlFrame(values: MeterValues): Uint8Array {
+/**
+ * Ein Rahmen mit einer GetListResponse (Werte in 0,1 Wh bzw. 0,01 W); `transaction` = Transaktions-ID,
+ * die ein echter Zähler mit jedem Telegramm hochzählt
+ */
+export function smlFrame(values: MeterValues, transaction = 7): Uint8Array {
   const entries = list([
     entry("0100010800ff", 30, -1, BigInt(Math.round(values.energyImport * 10))),
     entry("0100020800ff", 30, -1, BigInt(Math.round(values.energyExport * 10))),
@@ -77,7 +80,7 @@ export function smlFrame(values: MeterValues): Uint8Array {
     EMPTY,
   ]);
   const message = list([
-    octets(new Uint8Array([7])),
+    octets(new Uint8Array([transaction & 0xff])),
     unsigned(0),
     unsigned(0),
     list([unsigned(0x0701, 2), body]),

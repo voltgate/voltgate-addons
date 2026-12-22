@@ -64,8 +64,11 @@ export function switchOfGen2(status: Json, channel: number): SwitchReading {
   if (Array.isArray(state.errors) && state.errors.length > 0)
     throw new ProtectionError({ errors: state.errors });
   const energy = num(obj(state.aenergy).total);
+  // Ohne `output` lieber Fehler als „aus“: die Regelung würde sonst einen Wechsel sehen
+  if (typeof state.output !== "boolean")
+    throw new ShellyError("protocol", `switch:${channel} without output`);
   const mac = macOf(2, status);
-  return { on: state.output === true, power: num(state.apower), energy, mac };
+  return { on: state.output, power: num(state.apower), energy, mac };
 }
 
 /** Gen1: `relays[ch]` mit `overpower`/`overtemperature`, dazu `overtemperature` des Geräts */
@@ -119,16 +122,28 @@ function reading(power: unknown, energyImport: unknown, energyExport: unknown): 
   return { power: value, energyImport: num(energyImport), energyExport: num(energyExport) };
 }
 
-/** Shelly 3EM: Summe der drei Phasen; EM: Kanal; PM-Geräte: `meters[]` in Wattminuten */
+/**
+ * Shelly 3EM: Summe der drei Phasen; EM: Kanal; PM-Geräte: `meters[]` in Wattminuten. Jede genutzte
+ * Phase bzw. jeder Kanal braucht `power` und darf nicht `is_valid: false` sein (sonst Fehler statt
+ * einer zu kleinen Summe); fehlende Energiezähler zählen 0 bzw. entfallen.
+ */
 export function meterOfGen1(status: Json, channel: number): MeterValues {
   const emeters = Array.isArray(status.emeters) ? status.emeters.map(obj) : [];
   if (emeters.length > 0) {
     const used = emeters.length === 3 ? emeters : [obj(emeters[channel])];
+    const power = used.reduce((total, each, i) => total + checkedPower(each, `emeter ${i}`), 0);
     const sum = (key: string) => used.reduce((total, each) => total + (num(each[key]) ?? 0), 0);
-    return { power: sum("power"), energyImport: sum("total"), energyExport: sum("total_returned") };
+    return { power, energyImport: sum("total"), energyExport: sum("total_returned") };
   }
   const meter = Array.isArray(status.meters) ? obj(status.meters[channel]) : {};
-  const power = num(meter.power);
-  if (power === null) throw new ShellyError("protocol", `No meter ${channel}`);
+  const power = checkedPower(meter, `meter ${channel}`);
   return { power, energyImport: wattMinutesToWh(num(meter.total)), energyExport: null };
+}
+
+/** `power` einer Phase bzw. eines Kanals; ungültig (`is_valid: false`) oder fehlend wirft */
+function checkedPower(entry: Json, label: string): number {
+  if (entry.is_valid === false) throw new ShellyError("protocol", `${label} is not valid`);
+  const power = num(entry.power);
+  if (power === null) throw new ShellyError("protocol", `${label} without power`);
+  return power;
 }

@@ -1,13 +1,23 @@
 // Gerätetyp `goe-charger`: Freigabe (`frc`), Ladestrom (`amp`, nur ganze Ampere in `mca`…`ama`),
-// Phasen (`psm`, nur wenn der Test sie erkannt hat) und Zähler; Kennung ist die Seriennummer `sse`
+// Phasen (`psm`, nur wenn der Test sie erkannt hat) und Zähler; Kennung ist die Seriennummer `sse`.
+// Fällt `frc` auf Neutral (Abstecken, Neustart, Stromausfall), stellt das Addon das zuletzt
+// beobachtete `frc` wieder her, bevor es meldet (`ForceMemory`, → QC-016).
 import {
   polledDevice,
+  type AddonKv,
   type DeviceContext,
   type DeviceType,
   type TestResult,
 } from "@voltgate/sdk/worker";
 import { GoeClient, GoeError, type GoeStatus } from "./client.js";
-import { FORCE_OFF, FORCE_ON, parseStatus, PHASES_PSM, STATUS_KEYS } from "./readings.js";
+import {
+  FORCE_NEUTRAL,
+  FORCE_OFF,
+  FORCE_ON,
+  parseStatus,
+  PHASES_PSM,
+  STATUS_KEYS,
+} from "./readings.js";
 
 /** Als Typ-Alias, damit er zu `SettingValues` passt */
 export type GoeConfig = {
@@ -24,22 +34,105 @@ export function clientOf(config: GoeConfig): GoeClient {
 }
 
 export const goeCharger: DeviceType<GoeConfig> = {
-  create(ctx, config) {
+  async create(ctx, config) {
     const client = clientOf(config);
-    const phases = ctx.provides.includes(PHASES);
-    let last: GoeStatus | null = null;
-    const poll = async () => publish(ctx, (last = await client.status(STATUS_KEYS)), phases);
+    const memory = await ForceMemory.load(ctx.addon.kv, ctx.id, config.host);
+    const charger = new GoeCharger(ctx, client, memory);
     const intervalMs = (config.pollInterval ?? DEFAULT_POLL_S) * 1000;
-    return polledDevice(ctx, intervalMs, poll, (refresh) => ({
-      command: async (capability, name, args) => {
-        const status = last ?? (await client.status(STATUS_KEYS));
-        await client.set(commandValues(capability, name, args, status));
-        await refresh();
-      },
-      test: () => testConnection(client),
-    }));
+    return polledDevice(
+      ctx,
+      intervalMs,
+      () => charger.poll(),
+      (refresh) => ({
+        command: (capability, name, args) => charger.command(capability, name, args).then(refresh),
+        test: () => testConnection(client),
+      }),
+    );
   },
 };
+
+/** Abfrage und Befehle einer Wallbox; `last` = zuletzt gelesener Status (Grenzen für Befehle) */
+class GoeCharger {
+  private last: GoeStatus | null = null;
+  private readonly phases: boolean;
+
+  constructor(
+    private readonly ctx: DeviceContext,
+    private readonly client: GoeClient,
+    private readonly memory: ForceMemory,
+  ) {
+    this.phases = ctx.provides.includes(PHASES);
+  }
+
+  async poll(): Promise<void> {
+    const status = await this.restored(await this.client.status(STATUS_KEYS));
+    this.last = status;
+    await this.memory.remember(status.frc);
+    publish(this.ctx, status, this.phases);
+  }
+
+  async command(capability: string, name: string, args: Record<string, unknown>): Promise<void> {
+    const status = this.last ?? (await this.client.status(STATUS_KEYS));
+    const values = commandValues(capability, name, args, status);
+    await this.client.set(values);
+    await this.memory.remember(values.frc);
+  }
+
+  /**
+   * `frc` auf Neutral und ein gemerkter Wert: zurückschreiben und neu lesen, damit der Core keinen
+   * Wechsel ohne Befehl sieht. Scheitert das Schreiben, wirft es (`polledDevice` setzt `error`, die
+   * nächste Abfrage versucht es erneut).
+   */
+  private async restored(status: GoeStatus): Promise<GoeStatus> {
+    const frc = this.memory.get();
+    if (status.frc !== FORCE_NEUTRAL || frc === null) return status;
+    await this.client.set({ frc });
+    this.ctx.logger.warn("go-e force state restored", { frc, reason: "frc reset to neutral" });
+    return this.client.status(STATUS_KEYS);
+  }
+}
+
+/** Gespeichert im KV unter `frc.<id>`; gilt nur für denselben Host */
+interface StoredForce {
+  host: string;
+  frc: number;
+}
+
+/**
+ * Zuletzt beobachtetes `frc` ∈ {1, 2} (aus Abfragen und Befehlen, auch nach einer Schaltung in der
+ * go-e-App) im Speicher; ins KV nur bei einer Änderung, denn die Abfrage läuft alle 2 s
+ */
+export class ForceMemory {
+  private value: number | null = null;
+
+  private constructor(
+    private readonly kv: AddonKv,
+    private readonly key: string,
+    private readonly host: string,
+  ) {}
+
+  /** Lädt den Eintrag einmal; ein Eintrag mit anderem Host gilt nicht */
+  static async load(kv: AddonKv, id: string, host: string): Promise<ForceMemory> {
+    const memory = new ForceMemory(kv, `frc.${id}`, host);
+    const stored = await kv.get<StoredForce>(memory.key);
+    if (stored?.host === host && isForced(stored.frc)) memory.value = stored.frc;
+    return memory;
+  }
+
+  get(): number | null {
+    return this.value;
+  }
+
+  async remember(frc: unknown): Promise<void> {
+    if (!isForced(frc) || frc === this.value) return;
+    this.value = frc;
+    await this.kv.set(this.key, { host: this.host, frc } satisfies StoredForce);
+  }
+}
+
+function isForced(frc: unknown): frc is number {
+  return frc === FORCE_OFF || frc === FORCE_ON;
+}
 
 const PHASES = "charger.phases@1";
 

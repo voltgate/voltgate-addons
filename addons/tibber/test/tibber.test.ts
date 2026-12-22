@@ -3,7 +3,13 @@ import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKOFF_MAX_MS, liveConnectionOf, nextBackoff } from "../src/live.js";
 import { localHour, nextPollMs, parsePrices, selectHome, type TibberHome } from "../src/prices.js";
-import { meterOfLive, pulseCloudDevice, pulseLocalDevice } from "../src/pulse.js";
+import {
+  measuredAt,
+  meterOfLive,
+  pulseCloudDevice,
+  pulseLocalDevice,
+  REPEAT_WARN_MS,
+} from "../src/pulse.js";
 import { tariffDevice } from "../src/tariff.js";
 import {
   startFakeBridge,
@@ -199,6 +205,23 @@ describe("Tibber Pulse (Cloud)", () => {
     await until(() => ctx.statuses.at(-1)?.state === "ok");
   });
 
+  it("meldet den Zeitpunkt aus timestamp, ohne oder bei ungültigem timestamp die Uhr", async () => {
+    const fake = await startFakeTibber();
+    fakes.push(fake);
+    const clock = new FakeClock();
+    const ctx = await cloud(fake, clock, "pulse");
+    await until(() => fake.subscriptions().length === 1);
+    const late = clock.now() - 40_000;
+    fake.push({ power: 100, timestamp: new Date(late).toISOString() });
+    fake.push({ power: 200 });
+    fake.push({ power: 300, timestamp: "gestern" });
+    await until(() => ctx.published.length === 3);
+    expect(ctx.published.map((entry) => entry.ts)).toEqual([late, clock.now(), clock.now()]);
+    expect(measuredAt({ power: 1, timestamp: "2026-12-22T10:00:00.000+01:00" })).toEqual({
+      ts: Date.parse("2026-12-22T09:00:00.000Z"),
+    });
+  });
+
   it("meldet ein Zuhause ohne Pulse", async () => {
     const fake = await startFakeTibber({ pulse: false });
     fakes.push(fake);
@@ -209,8 +232,12 @@ describe("Tibber Pulse (Cloud)", () => {
 });
 
 describe("Tibber Pulse (lokal)", () => {
-  async function local(bridge: FakeBridge, password = bridge.state.password) {
-    const ctx = createTestDeviceContext({ id: "pulse-local" });
+  async function local(
+    bridge: FakeBridge,
+    password = bridge.state.password,
+    clock = new FakeClock(),
+  ) {
+    const ctx = createTestDeviceContext({ id: "pulse-local", clock });
     const config = { host: bridge.host, port: bridge.port, password };
     const handle = pulseLocalDevice(ctx, config);
     handles.push(handle);
@@ -275,5 +302,48 @@ describe("Tibber Pulse (lokal)", () => {
       state: "error",
       message: "Bridge has no data for node 1 – is the Pulse online?",
     });
+  });
+
+  /** Nächste Abfrage im Takt (2 s) und warten, bis sie fertig ist */
+  async function nextPoll(ctx: ReturnType<typeof createTestDeviceContext>, clock: FakeClock) {
+    const count = ctx.statuses.length + 1;
+    clock.advance(2000);
+    await until(() => ctx.statuses.length === count);
+  }
+
+  it("meldet ein wiederholtes Telegramm nicht erneut, ein neues wieder", async () => {
+    const bridge = await startFakeBridge({ frozen: true });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    await nextPoll(ctx, clock);
+    expect(ctx.published).toHaveLength(1);
+    expect(ctx.statuses.map((status) => status.state)).toEqual(["ok", "ok"]);
+    bridge.state.frozen = false;
+    await nextPoll(ctx, clock);
+    expect(ctx.published).toHaveLength(2);
+  });
+
+  it("warnt einmal nach 30 s Wiederholung und meldet einmal das Ende", async () => {
+    const bridge = await startFakeBridge({ frozen: true });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    const warnings = () => ctx.lines.filter((line) => line.includes("repeats telegram"));
+    for (let ms = 2000; ms < REPEAT_WARN_MS; ms += 2000) await nextPoll(ctx, clock);
+    expect(warnings()).toEqual([]);
+    for (let i = 0; i < 5; i++) await nextPoll(ctx, clock);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain("seconds=30");
+    expect(ctx.published).toHaveLength(1);
+    bridge.state.frozen = false;
+    await nextPoll(ctx, clock);
+    await nextPoll(ctx, clock);
+    expect(ctx.lines.filter((line) => line.includes("telegrams resumed"))).toHaveLength(1);
+    expect(ctx.published).toHaveLength(3);
   });
 });

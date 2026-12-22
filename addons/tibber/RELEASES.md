@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Hängt der Lesekopf des Pulse und schickt die Bridge immer dasselbe Telegramm, gilt der Netzwert
+  nicht mehr als aktuell: voltgate meldet nur neue Telegramme, der Wert veraltet nach kurzer Zeit,
+  und die Regelung schaltet nicht mehr nach einer eingefrorenen Messung
+- Kommen Messungen aus der Tibber-Cloud verspätet an, rechnet voltgate mit ihrem Zeitpunkt statt mit
+  dem Zeitpunkt des Empfangs
+
 ## 2.2.1 (2026-12-21)
 
 - Karte „Strompreis“: Die Säulen der vergangenen Stunden sind wieder gut zu sehen. Die aktuelle Stunde bleibt farbig markiert

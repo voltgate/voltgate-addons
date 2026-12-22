@@ -1,6 +1,6 @@
-import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
+import { createTestDeviceContext, flushPromises, type FakeClock } from "@voltgate/sdk/testing";
 import type { MdnsService } from "@voltgate/sdk/worker";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GoeClient, GoeError } from "../src/client.js";
 import { checkedCurrent, commandValues, goeCharger, testConnection } from "../src/devices.js";
 import { identify } from "../src/discover.js";
@@ -17,12 +17,29 @@ afterEach(async () => {
   fake = undefined;
 });
 
-async function deviceFor(options: FakeGoeOptions = {}) {
+async function deviceFor(options: FakeGoeOptions = {}, kv: Record<string, unknown> = {}) {
   fake = await startFakeGoe(options);
+  return deviceAt(fake, kv);
+}
+
+/** Gerät an einem laufenden Fake; `kv` füllt den Speicher vor `create` (wie nach einem Neustart) */
+async function deviceAt(goe: FakeGoe, kv: Record<string, unknown> = {}) {
   const provides = ["charger@1", "charger.phases@1", "meter.power@1"];
   const ctx = createTestDeviceContext({ type: "goe-charger", provides });
-  const handle = await goeCharger.create(ctx, { host: fake.host, port: fake.port });
-  return { ctx, handle, fake };
+  for (const [key, value] of Object.entries(kv)) ctx.kvData.set(key, value);
+  const handle = await goeCharger.create(ctx, { host: goe.host, port: goe.port });
+  return { ctx, handle, fake: goe };
+}
+
+/** Nächste Abfrage im Takt (2 s) und warten, bis sie fertig ist */
+async function nextPoll(ctx: ReturnType<typeof createTestDeviceContext>) {
+  const count = ctx.statuses.length + 1;
+  (ctx.clock as FakeClock).advance(2000);
+  await settle(ctx, count);
+}
+
+function setRequests(goe: FakeGoe): string[] {
+  return goe.state.requests.filter((r) => r.startsWith("/api/set"));
 }
 
 /** Wartet auf `count` Abfragen (echte HTTP-Anfragen an den Fake) */
@@ -280,5 +297,98 @@ describe("go-e: Discovery aus TXT", () => {
     expect(device?.name).toHaveLength(80);
     expect(device?.details?.model).toHaveLength(200);
     expect(device?.details?.fw).toHaveLength(200);
+  });
+});
+
+describe("go-e: frc nach Abstecken wiederherstellen", () => {
+  it("stellt die Pause nach dem Abstecken wieder her, ohne enabled: true zu melden", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    await handle.command?.("charger@1", "enable", { enabled: false });
+    const from = ctx.published.length;
+    fake.unplug();
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(1);
+    expect(setRequests(fake)).toEqual(["/api/set?frc=1", "/api/set?frc=1"]);
+    const reported = ctx.published.slice(from).filter((e) => e.capability === "charger@1");
+    expect(reported.length).toBeGreaterThan(0);
+    expect(reported.every((entry) => entry.values.enabled === false)).toBe(true);
+    expect(ctx.lines.filter((line) => line.includes("go-e force state restored"))).toHaveLength(1);
+    expect(ctx.kvData.get("frc.test-device")).toEqual({ host: fake.host, frc: 1 });
+    await handle.stop?.();
+  });
+
+  it("merkt sich frc=2 aus der go-e-App und stellt es nach dem Abstecken wieder her", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    fake.state.frc = 2;
+    await nextPoll(ctx);
+    fake.unplug();
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(2);
+    expect(setRequests(fake)).toEqual(["/api/set?frc=2"]);
+    expect(ctx.latest("charger@1")).toMatchObject({ enabled: true });
+    await handle.stop?.();
+  });
+
+  it("stellt nach einem Neustart des Addons aus dem KV wieder her, nur für denselben Host", async () => {
+    const goe = (fake = await startFakeGoe());
+    const other = await deviceAt(goe, { "frc.test-device": { host: "10.0.0.9", frc: 1 } });
+    await other.handle.start?.();
+    await settle(other.ctx);
+    await other.handle.stop?.();
+    expect(goe.state.frc).toBe(0);
+    expect(setRequests(goe)).toEqual([]);
+    const { ctx, handle } = await deviceAt(goe, { "frc.test-device": { host: goe.host, frc: 1 } });
+    await handle.start?.();
+    await settle(ctx);
+    expect(goe.state.frc).toBe(1);
+    expect(ctx.latest("charger@1")).toMatchObject({ enabled: false });
+    await handle.stop?.();
+  });
+
+  it("schreibt dasselbe frc nur einmal ins KV", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    const set = vi.spyOn(ctx.addon.kv, "set");
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("charger@1", "enable", { enabled: true });
+    for (let i = 0; i < 5; i++) await nextPoll(ctx);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledWith("frc.test-device", { host: fake.host, frc: 2 });
+    await handle.stop?.();
+  });
+
+  it("lässt frc=0 ohne gemerkten Wert und meldet die Freigabe nach alw", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(0);
+    expect(setRequests(fake)).toEqual([]);
+    expect(ctx.latest("charger@1")).toMatchObject({ enabled: true, status: "charging" });
+    expect(ctx.kvData.size).toBe(0);
+    await handle.stop?.();
+  });
+
+  it("meldet error, wenn das Zurückschreiben scheitert, und versucht es bei der nächsten Abfrage", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("charger@1", "enable", { enabled: false });
+    fake.unplug();
+    fake.state.readOnly = true;
+    await nextPoll(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({ state: "error" });
+    fake.state.readOnly = false;
+    await nextPoll(ctx);
+    expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
+    expect(fake.state.frc).toBe(1);
+    await handle.stop?.();
   });
 });

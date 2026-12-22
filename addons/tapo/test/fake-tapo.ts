@@ -38,6 +38,10 @@ export interface FakeTapoState {
   power: number;
   /** MAC in `get_device_info` (`null` = Feld fehlt) */
   mac: string | null;
+  /** Mit `false` fehlt `current_power` in `get_energy_usage` (wie bei der P304M) */
+  energyPower: boolean;
+  /** Mit `false` kennt das Gerät `get_current_power` nicht (-1002); sonst Leistung in W */
+  currentPower: boolean;
   /** Zusätzliche Felder in `get_device_info`, z. B. `{ overheated: true }` */
   info: Json;
   /** Anmeldungen und Methoden in Reihenfolge, z. B. `klap.handshake1`, `tpap.pake_share`, `get_device_info` */
@@ -96,6 +100,7 @@ class FakeDevice {
       on: false,
       power: options.power ?? 12_500,
       mac: "AA-BB-CC-DD-EE-FF",
+      ...{ energyPower: true, currentPower: true },
       info: {},
       calls: [],
       dropSessions: () => {
@@ -135,8 +140,11 @@ class FakeDevice {
       this.state.on = (request.params as Json).device_on === true;
       return { error_code: 0 };
     }
+    const milliwatt = this.state.on ? this.state.power : 0;
     if (method === "get_energy_usage" && this.options.model !== "P100")
-      return { error_code: 0, result: { current_power: this.state.on ? this.state.power : 0 } };
+      return { error_code: 0, result: this.state.energyPower ? { current_power: milliwatt } : {} };
+    if (method === "get_current_power" && this.options.model !== "P100" && this.state.currentPower)
+      return { error_code: 0, result: { current_power: Math.round(milliwatt / 1000) } };
     return { error_code: -1002 };
   }
 

@@ -21,13 +21,16 @@ export class NoNodeDataError extends TibberError {
   }
 }
 
+export type BridgeReading = SmlReading & { crcErrors: number; raw: Uint8Array };
+
 export class PulseBridge {
   /** Index in `PATHS`; wechselt bei 404 auf die andere Firmware-Variante */
   private path = 0;
 
   constructor(private readonly opts: BridgeOptions) {}
 
-  async read(): Promise<SmlReading & { crcErrors: number }> {
+  /** `raw` = Antwort der Bridge vor dem Parsen (erkennt ein wiederholtes Telegramm) */
+  async read(): Promise<BridgeReading> {
     let response = await this.get();
     if (response.status === 404) {
       this.path = (this.path + 1) % PATHS.length;
@@ -36,10 +39,11 @@ export class PulseBridge {
     if (response.status === 404) throw new NoNodeDataError(this.opts.nodeId);
     if (response.status === 401) throw new TibberError("auth", "Bridge rejected the password");
     if (!response.ok) throw new TibberError("protocol", `Bridge answered HTTP ${response.status}`);
-    const reading = readMeter(new Uint8Array(await response.arrayBuffer()));
+    const raw = new Uint8Array(await response.arrayBuffer());
+    const reading = readMeter(raw);
     if (reading.power === null)
       throw new TibberError("protocol", "Meter sends no power (OBIS 16.7.0) – PIN entered?");
-    return reading;
+    return { ...reading, raw };
   }
 
   private async get(): Promise<Response> {

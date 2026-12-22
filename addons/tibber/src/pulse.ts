@@ -74,11 +74,18 @@ export function meterOfLive(live: LiveMeasurement): Record<string, unknown> {
   return values;
 }
 
+/** Zeitpunkt der Messung aus `timestamp`; ungültig oder fehlend → ohne (der Core nimmt jetzt) */
+export function measuredAt(live: LiveMeasurement): { ts: number } | undefined {
+  const ts = typeof live.timestamp === "string" ? Date.parse(live.timestamp) : NaN;
+  return Number.isFinite(ts) ? { ts } : undefined;
+}
+
 function liveListener(ctx: DeviceContext, config: PulseCloudConfig): LiveListener {
   return {
     homeId: config.homeId || undefined,
     onData: (live) => {
-      ctx.publish("meter.power@1", meterOfLive(live));
+      // Verspätete Messungen tragen ihren Zeitpunkt, damit sie im Core nicht als aktuell gelten
+      ctx.publish("meter.power@1", meterOfLive(live), measuredAt(live));
       ctx.status("ok");
     },
     onError: (message) => ctx.status("error", message.slice(0, 500)),
@@ -114,13 +121,52 @@ export function pulseLocalDevice(ctx: DeviceContext, config: PulseLocalConfig): 
     ...{ host: config.host, port: config.port ?? 80, password: config.password },
     nodeId: config.nodeId ?? 1,
   });
+  const repeats = new RepeatWatch(ctx);
   const poll = async () => {
-    const { power, energyImport, energyExport } = await bridge.read();
+    const { power, energyImport, energyExport, raw } = await bridge.read();
+    if (!repeats.fresh(raw)) return;
     const energies = Object.entries({ energyImport, energyExport }).filter(([, v]) => v !== null);
     ctx.publish("meter.power@1", { power, ...Object.fromEntries(energies) });
   };
   const intervalMs = (config.pollInterval ?? DEFAULT_POLL_S) * 1000;
   return polledDevice(ctx, intervalMs, poll, () => ({ test: () => testBridge(bridge) }));
+}
+
+/** Ab so langer Wiederholung desselben Telegramms gilt die Bridge als hängend (einmal geloggt) */
+export const REPEAT_WARN_MS = 30_000;
+
+/**
+ * Byte-gleiche Antworten der Bridge: Der Zähler hat noch kein neues Telegramm gesendet (normal, viele
+ * senden seltener als alle 2 s) oder der Lesekopf hängt. Gemeldet wird nur ein neues Telegramm; so
+ * altert der Wert im Core, statt als aktuell zu gelten.
+ */
+export class RepeatWatch {
+  private last: Uint8Array | null = null;
+  private freshAt = 0;
+  private warned = false;
+
+  constructor(private readonly ctx: DeviceContext) {}
+
+  /** `true` = neues Telegramm, melden */
+  fresh(raw: Uint8Array): boolean {
+    const now = this.ctx.clock.now();
+    if (this.last !== null && Buffer.from(raw).equals(this.last)) {
+      this.warnOnce(now);
+      return false;
+    }
+    if (this.warned) this.ctx.logger.info("tibber bridge telegrams resumed");
+    this.last = raw;
+    this.freshAt = now;
+    this.warned = false;
+    return true;
+  }
+
+  private warnOnce(now: number): void {
+    const seconds = Math.round((now - this.freshAt) / 1000);
+    if (this.warned || now - this.freshAt < REPEAT_WARN_MS) return;
+    this.warned = true;
+    this.ctx.logger.warn("tibber bridge repeats telegram", { seconds });
+  }
 }
 
 async function testBridge(bridge: PulseBridge): Promise<TestResult> {

@@ -146,6 +146,10 @@ export interface FakeBridgeState extends MeterValues {
   nodeData: boolean;
   /** Pulse ohne Verbindung: jeder Pfad liefert 404 */
   offline: boolean;
+  /** Hängender Lesekopf: jede Antwort ist byte-gleich (sonst zählt die Transaktions-ID hoch) */
+  frozen: boolean;
+  /** Ausgelieferte Telegramme */
+  telegrams: number;
   requests: string[];
 }
 
@@ -159,7 +163,8 @@ export interface FakeBridge {
 export async function startFakeBridge(init: Partial<FakeBridgeState> = {}): Promise<FakeBridge> {
   const state: FakeBridgeState = {
     ...{ password: "AD56-54BA", energyImport: 12_345_678.9, energyExport: 1_234.5, power: 420 },
-    ...{ corrupt: false, nodeData: false, offline: false, requests: [] },
+    ...{ corrupt: false, nodeData: false, offline: false, frozen: false, telegrams: 0 },
+    requests: [],
     ...init,
   };
   const server = createServer((req, res) => bridge(state, req, res));
@@ -179,7 +184,8 @@ function bridge(state: FakeBridgeState, req: IncomingMessage, res: ServerRespons
   const path = state.nodeData ? "/node_data.json" : "/data.json";
   if (state.offline || url.pathname !== path || url.searchParams.get("node_id") !== "1")
     return void res.writeHead(404).end();
-  const frame = smlFrame(state);
+  if (!state.frozen) state.telegrams++;
+  const frame = smlFrame(state, state.telegrams);
   if (state.corrupt) frame[20] = frame[20] ^ 0xff;
   res.writeHead(200, { "content-type": "application/octet-stream" });
   res.end(Buffer.from(frame));

@@ -29,6 +29,7 @@ const CAR_STATES: Record<number, ChargerStatus> = {
 };
 
 /** `frc` (forceState): Neutral=0, Off=1, On=2 */
+export const FORCE_NEUTRAL = 0;
 export const FORCE_OFF = 1;
 export const FORCE_ON = 2;
 /** `psm` (Phasenumschaltung): 1 = einphasig, 2 = dreiphasig; 0 (Automatik) setzen wir nie */
@@ -56,7 +57,11 @@ export function chargerStatus(car: unknown): ChargerStatus {
   return (typeof car === "number" ? CAR_STATES[car] : undefined) ?? "error";
 }
 
-/** Freigegeben ist die Wallbox mit `frc=2`, bei `frc=0` entscheidet ihre eigene Logik (`alw`) */
+/**
+ * Freigegeben ist die Wallbox mit `frc=2`, bei `frc=0` entscheidet ihre eigene Logik (`alw`). Fällt
+ * `frc` von 1 oder 2 auf 0 (Abstecken, Neustart), stellt `devices.ts` den gemerkten Wert vor der
+ * Meldung wieder her; `alw` gilt also nur, solange voltgate noch kein `frc` beobachtet hat.
+ */
 export function isEnabled(status: GoeStatus): boolean {
   return status.frc === FORCE_ON || (status.frc !== FORCE_OFF && status.alw === true);
 }

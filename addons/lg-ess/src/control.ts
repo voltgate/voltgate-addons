@@ -24,6 +24,16 @@ export interface BatteryTarget {
 
 const WAKE_UP: BatteryTarget = { backupSoc: 100, autocharge: true };
 
+/** Grenzen aus der Konfiguration; die Standardwerte stehen nur hier */
+export function limitsOf(config: { minSoc?: number; maxSoc?: number }): SocLimits {
+  return { minSoc: config.minSoc ?? 20, maxSoc: config.maxSoc ?? 95 };
+}
+
+/** `charge` und `hold` brauchen `minSoc < maxSoc`, sonst lädt `charge` unter die Reserve */
+export function validLimits({ minSoc, maxSoc }: SocLimits): boolean {
+  return minSoc < maxSoc;
+}
+
 /** Nur `charge` lädt aus dem Netz; `hold` hält mindestens `minSoc + 1`, damit es nicht wie `normal` aussieht */
 export function targetOf(mode: BatteryMode, soc: number, limits: SocLimits): BatteryTarget {
   if (mode === "charge") return { backupSoc: limits.maxSoc, autocharge: true };

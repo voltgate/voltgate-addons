@@ -29,6 +29,8 @@ const PROTOCOL = "graphql-transport-ws";
 const Socket = globalThis.WebSocket as unknown as typeof NodeWebSocket;
 
 export interface LiveMeasurement {
+  /** Zeitpunkt der Messung (ISO 8601 mit Offset) */
+  timestamp?: string;
   power: number;
   powerProduction?: number | null;
   lastMeterConsumption?: number | null;

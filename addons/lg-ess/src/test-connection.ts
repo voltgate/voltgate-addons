@@ -1,6 +1,7 @@
 // „Verbindung testen“: Firmware (`pms_version`), Modell, Steuerbarkeit der Batterie und eine Abfrage
 import type { TestResult } from "@voltgate/sdk/worker";
 import type { EssConnection } from "./connection.js";
+import { validLimits, type SocLimits } from "./control.js";
 import { EssError } from "./http.js";
 import {
   CONTROL_MIN_BUILD,
@@ -25,10 +26,16 @@ export function essProvides(part: EssPart, controllable: boolean): string[] {
   return ["meter.power@1", "battery@1", ...(controllable ? ["battery.control@1"] : [])];
 }
 
+/** Teil `ess`: ungültige Grenzen scheitern vor jeder Anfrage an das ESS */
 export async function testConnection(
   connection: EssConnection,
   part: EssPart,
+  limits: SocLimits,
 ): Promise<TestResult> {
+  if (part === "ess" && !validLimits(limits)) {
+    const params = { minSoc: limits.minSoc, maxSoc: limits.maxSoc };
+    return { ok: false, message: { key: "lg-ess.test.limits", params } };
+  }
   try {
     const firmware = pmsVersionOf(await connection.systemInfo());
     return resultOf(part, firmware, await connection.home());

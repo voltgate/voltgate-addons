@@ -1,7 +1,7 @@
 import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { modeOf, targetOf, WAKE_UP_MS, wakeKey } from "../src/control.js";
+import { limitsOf, modeOf, targetOf, validLimits, WAKE_UP_MS, wakeKey } from "../src/control.js";
 import {
   essDevice,
   essGrid,
@@ -386,6 +386,48 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     const result = await handle.test?.();
     expect(result).toMatchObject({ ok: false, message: { key: "lg-ess.test.failed" } });
     expect(String(result?.message.params?.error)).toMatch(/certificate/);
+  });
+});
+
+describe("LG ESS: Grenzen minSoc < maxSoc", () => {
+  it("nimmt die Standardwerte an einer Stelle und prüft minSoc < maxSoc", () => {
+    expect(limitsOf({})).toEqual({ minSoc: 20, maxSoc: 95 });
+    expect(limitsOf({ minSoc: 30 })).toEqual({ minSoc: 30, maxSoc: 95 });
+    expect(validLimits({ minSoc: 20, maxSoc: 95 })).toBe(true);
+    expect(validLimits({ minSoc: 90, maxSoc: 90 })).toBe(false);
+    expect(validLimits({ minSoc: 95, maxSoc: 80 })).toBe(false);
+  });
+
+  it("der Test scheitert mit minSoc 90 und maxSoc 90 ohne Anfrage an das ESS", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" }, { minSoc: 90, maxSoc: 90 });
+    const { handle } = await create("ess");
+    expect(await handle.test?.()).toEqual({
+      ok: false,
+      message: { key: "lg-ess.test.limits", params: { minSoc: 90, maxSoc: 90 } },
+    });
+    expect(fake.state.requests).toEqual([]);
+  });
+
+  it("der Netzzähler prüft die Grenzen nicht", async () => {
+    const { create } = await setup({ model: "home-8-10" }, { minSoc: 90, maxSoc: 90 });
+    const { handle } = await create("grid");
+    expect(await handle.test?.()).toMatchObject({ ok: true });
+  });
+
+  it("lehnt charge und hold zur Laufzeit ab, ohne zu schreiben; normal wird geschrieben", async () => {
+    const { fake, create } = await setup({ model: "home-8-10" }, { minSoc: 90, maxSoc: 90 });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    for (const mode of ["charge", "hold"]) {
+      await expect(handle.command?.("battery.control@1", "setMode", { mode })).rejects.toThrow(
+        "minSoc 90 % must be below maxSoc 90 %",
+      );
+    }
+    expect(fake.state.writes).toEqual([]);
+    expect(ctx.lines.filter((line) => line.includes("battery mode rejected"))).toHaveLength(2);
+    await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
+    expect(fake.state.writes).toEqual([{ backupSoc: 90, autocharge: false }]);
   });
 });
 
