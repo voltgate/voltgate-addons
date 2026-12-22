@@ -45,6 +45,7 @@
     "title": "Electricity price · Tibber",
     "cheapestNow": "now",
     "hours": "{from}–{to} h",
+    "hoursTomorrow": "Tomorrow {from}–{to} h",
     "pending": "from about 1 pm",
     "pendingChart": "Prices for tomorrow from about 1 pm",
     "chartTwoDays": "Electricity price today and tomorrow per hour, {min} to {max} ct/kWh",

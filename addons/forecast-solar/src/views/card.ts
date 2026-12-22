@@ -6,6 +6,7 @@
 // fünf Minuten neu; fehlen sie, entfallen nur Ist, bisher und Abweichung. Dachflächen ohne Prognose
 // (Fehler bei Forecast.Solar, erste Abfrage noch offen) nennt ein Hinweis; fehlen alle, zeigt die Karte
 // nur ihn statt zu verschwinden. Die Flächen kommen aus der Geräteliste, ebenfalls alle fünf Minuten.
+// Unter dem Zeiger stehen in der Leiste statt „Heute“ und „Bisher“ Prognose und Ist zu dieser Zeit.
 import type {
   DatapointEntry,
   DeviceInfo,
@@ -17,6 +18,7 @@ import type {
 import {
   CARD_OPTIONS_EVENT,
   LiveController,
+  timeOfDay,
   type CardOptions,
   type CardOptionsDetail,
   type ValueSlot,
@@ -40,11 +42,13 @@ import {
   forecastOf,
   forecastUntil,
   mergeEntries,
+  slotAt,
   todayTotal,
   tomorrowTotal,
   type Coverage,
 } from "../card-model.js";
 import "./pv-chart.js";
+import type { HoverEvent } from "./pv-chart.js";
 
 export const SOURCE_URL = "https://forecast.solar/";
 export const SOURCE_TITLE = "The restful API for solar production forecast data";
@@ -71,6 +75,7 @@ export class ForecastSolarCard extends LitElement {
     options: { attribute: false },
     actual: { state: true },
     devices: { state: true },
+    hover: { state: true },
   };
   static override styles = [
     dayCardStyles,
@@ -123,6 +128,8 @@ export class ForecastSolarCard extends LitElement {
   declare actual: Actual | null;
   /** Geräte der Anlage, `null` bis zur ersten Antwort */
   declare devices: DeviceInfo[] | null;
+  /** Zeitpunkt unter dem Zeiger, `null` ohne */
+  declare hover: number | null;
   private loadedAt = 0;
   private readonly entries = new LiveController<DatapointEntry[]>(this, {
     topic: "datapoints",
@@ -141,6 +148,7 @@ export class ForecastSolarCard extends LitElement {
     this.options = {};
     this.actual = null;
     this.devices = null;
+    this.hover = null;
   }
 
   /** Ist-Werte und Geräte beim ersten bekannten „jetzt“ laden, danach alle fünf Minuten der Anlagenzeit */
@@ -169,10 +177,30 @@ export class ForecastSolarCard extends LitElement {
   private renderForecast(slots: ValueSlot[], days: 1 | 2) {
     const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
     const values = this.values(slots, now);
+    const stats = this.stats(values, days);
+    const hovered = this.hoverStats(slots, now);
     return {
       chart: html`${this.renderChart(slots, now, days, values)} ${dayAxis(days)}`,
-      stats: statStrip(this.stats(values, days)),
+      stats: statStrip(hovered ? [...hovered, ...stats.slice(2)] : stats),
     };
+  }
+
+  /** Prognose und Ist zur Zeit unter dem Zeiger, z. B. „Morgen 14:00 Uhr“ mit 2,4 kW; `null` ohne */
+  private hoverStats(slots: ValueSlot[], now: number): StatItem[] | null {
+    const forecast = this.hover === null ? null : slotAt(slots, this.hover);
+    if (forecast === null) return null;
+    const tz = this.ctx.timezone();
+    const tomorrow = forecast.start >= dayRange(now, tz, 1).from;
+    const time = timeOfDay(forecast.start, tz);
+    const label = this.ctx.t(`forecast-solar.card.${tomorrow ? "atTomorrow" : "at"}`, { time });
+    const actual = this.actual ? slotAt(actualSlots(this.actual.points), forecast.start) : null;
+    return [
+      { label, value: this.power(forecast.value), lead: true, testId: "forecast-today" },
+      {
+        ...this.stat("actualAt", actual ? this.power(actual.value) : "–"),
+        testId: "forecast-actual",
+      },
+    ];
   }
 
   /** Hinweis auf Dachflächen ohne Prognose mit dem Weg zu den Geräten */
@@ -236,6 +264,7 @@ export class ForecastSolarCard extends LitElement {
         now=${now}
         split=${days === 2 ? second.from : 0}
         label=${this.chartLabel(values, days)}
+        @forecast-solar-hover=${(event: HoverEvent) => (this.hover = event.detail.ts)}
       ></forecast-solar-pv-chart>
       ${this.renderLegend()}
     </div>`;
@@ -330,6 +359,13 @@ export class ForecastSolarCard extends LitElement {
   private kwh(wh: number, digits?: number): string {
     const max = digits ?? (wh >= 10_000 ? 0 : 1);
     return (wh / 1000).toLocaleString(this.ctx.locale(), { maximumFractionDigits: max });
+  }
+
+  /** Leistung: unter 1 kW in W, sonst kW mit einer Nachkommastelle */
+  private power(watts: number): string {
+    const locale = this.ctx.locale();
+    if (watts < 1000) return `${Math.round(watts).toLocaleString(locale)} W`;
+    return `${(watts / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} kW`;
   }
 
   private percent(value: number): string {

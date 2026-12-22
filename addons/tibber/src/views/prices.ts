@@ -3,7 +3,8 @@
 // günstigsten Stunde und den Mittelwerten. Beim Anordnen wählt der Benutzer im Kopf 1 oder 2 Tage
 // (`options.days`). Solange Tibber die Preise für morgen nicht veröffentlicht hat, steht in der
 // zweiten Hälfte ein Hinweis. „Jetzt“ ist die Core-Zeit aus `site.live` (folgt dem Zeitraffer),
-// Tage in der Zeitzone der Anlage.
+// Tage in der Zeitzone der Anlage. Über einer Säule steht in der Leiste statt „Jetzt“ deren Stunde
+// mit ihrem Preis.
 import type { DatapointEntry, SiteLive } from "@voltgate/sdk/schema";
 import {
   addDays,
@@ -37,6 +38,7 @@ import {
   type PriceSlot,
 } from "../price-model.js";
 import "./price-bars.js";
+import type { HoverEvent } from "./price-bars.js";
 
 /** Stunden von heute und morgen, aktuelle Stunde und ob es Preise für morgen gibt */
 interface PriceDays {
@@ -47,11 +49,17 @@ interface PriceDays {
   tomorrowMin: number | null;
 }
 
+/** Stunden im Diagramm: heute bzw. heute und morgen */
+function hoursOf(prices: PriceDays, days: 1 | 2): HourPrice[] {
+  return days === 2 ? [...prices.today, ...prices.tomorrow] : prices.today;
+}
+
 export class TibberPrices extends LitElement {
   static override properties = {
     ctx: { attribute: false },
     arranging: { type: Boolean },
     options: { attribute: false },
+    hover: { state: true },
   };
   static override styles = [
     dayCardStyles,
@@ -86,6 +94,8 @@ export class TibberPrices extends LitElement {
   declare arranging: boolean;
   /** Einstellungen des Benutzers, `{days: 2}` = heute und morgen */
   declare options: CardOptions;
+  /** Index der Stunde unter dem Zeiger (heute, dann morgen), `-1` ohne */
+  declare hover: number;
   private readonly prices = new LiveController<DatapointEntry[]>(this, {
     topic: "datapoints",
     filter: { capability: "tariff.prices@1" },
@@ -101,6 +111,7 @@ export class TibberPrices extends LitElement {
     super();
     this.arranging = false;
     this.options = {};
+    this.hover = -1;
   }
 
   override render() {
@@ -109,11 +120,27 @@ export class TibberPrices extends LitElement {
     const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
     const days = cardDays(this.options);
     const prices = this.priceDays(slots, now);
+    const stats = this.stats(currentSlot(slots, now), prices, days);
     return html`<voltgate-card fill heading=${this.ctx.t("tibber.card.title")}>
       ${this.arranging ? daysSwitch(days, (next) => this.choose(next)) : nothing}
       ${this.renderChart(prices, days)} ${dayAxis(days)}
-      ${statStrip(this.stats(currentSlot(slots, now), prices, days))}
+      ${statStrip([this.hoverStat(prices, days) ?? stats[0], ...stats.slice(1)])}
     </voltgate-card>`;
+  }
+
+  /** Stunde unter dem Zeiger statt „Jetzt“, z. B. „Morgen 13–14 Uhr“ mit ihrem Preis */
+  private hoverStat(prices: PriceDays, days: 1 | 2): StatItem | null {
+    const hour = hoursOf(prices, days)[this.hover];
+    if (!hour || hour.price === null) return null;
+    const key = this.hover >= prices.today.length ? "hoursTomorrow" : "hours";
+    const label = this.ctx.t(`tibber.card.${key}`, this.hourRange(hour));
+    return {
+      label,
+      value: this.ct(hour.price),
+      lead: true,
+      tone: "primary",
+      testId: "tibber-current",
+    };
   }
 
   private priceDays(slots: PriceSlot[], now: number): PriceDays {
@@ -126,23 +153,24 @@ export class TibberPrices extends LitElement {
   }
 
   private renderChart(prices: PriceDays, days: 1 | 2) {
-    const hours = days === 2 ? [...prices.today, ...prices.tomorrow] : prices.today;
-    const pending = days === 2 && prices.tomorrowMin === null;
-    const left = (prices.today.length / Math.max(1, hours.length)) * 100;
+    const hours = hoursOf(prices, days);
     return html`<div class="day-chart">
       <tibber-price-bars
         .hours=${hours}
         current=${prices.current}
         split=${days === 2 ? prices.today.length : 0}
         label=${this.chartLabel(hours, days)}
+        @tibber-hover=${(event: HoverEvent) => (this.hover = event.detail.index)}
       ></tibber-price-bars>
-      ${
-        pending
-          ? html`<div class="pending" style="left: ${left}%" data-testid="tibber-pending">
-              ${this.ctx.t("tibber.card.pendingChart")}
-            </div>`
-          : nothing
-      }
+      ${days === 2 && prices.tomorrowMin === null ? this.renderPending(prices, hours) : nothing}
+    </div>`;
+  }
+
+  /** Hinweis über der zweiten Hälfte, solange Tibber die Preise für morgen nicht veröffentlicht hat */
+  private renderPending(prices: PriceDays, hours: HourPrice[]) {
+    const left = (prices.today.length / Math.max(1, hours.length)) * 100;
+    return html`<div class="pending" style="left: ${left}%" data-testid="tibber-pending">
+      ${this.ctx.t("tibber.card.pendingChart")}
     </div>`;
   }
 
@@ -184,9 +212,13 @@ export class TibberPrices extends LitElement {
     const hour = cheapest === null ? undefined : hours[cheapest];
     if (!hour) return "–";
     if (cheapest === current) return this.ctx.t("tibber.card.cheapestNow");
+    return this.ctx.t("tibber.card.hours", this.hourRange(hour));
+  }
+
+  /** `{from: "13", to: "14"}`; Mitternacht am Ende als 24 */
+  private hourRange(hour: HourPrice): { from: string; to: string } {
     const to = this.hourText(hour.end);
-    const range = { from: this.hourText(hour.start), to: to === "0" ? "24" : to };
-    return this.ctx.t("tibber.card.hours", range);
+    return { from: this.hourText(hour.start), to: to === "0" ? "24" : to };
   }
 
   private averageText(hours: HourPrice[]): string {

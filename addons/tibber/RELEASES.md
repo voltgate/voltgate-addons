@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Fährst du in der Karte „Strompreis“ mit der Maus über eine Säule, zeigt die Leiste statt des Preises von jetzt die Stunde und ihren Preis
+- Die Karte passt sich wieder ihrer Spalte an, wenn die Übersicht schmaler wird, etwa nach dem Ausklappen der Seitenleiste
+
 ## 2.2.2 (2026-12-22)
 
 - Hängt der Lesekopf des Pulse und schickt die Bridge immer dasselbe Telegramm, gilt der Netzwert

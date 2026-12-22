@@ -1,5 +1,6 @@
 import { renderView } from "@voltgate/sdk/testing";
 import { describe, expect, it } from "vitest";
+import { hourAt } from "../src/views/price-bars.js";
 import "../src/views/prices.js";
 import type { TibberPrices } from "../src/views/prices.js";
 
@@ -101,6 +102,41 @@ describe("Karte Strompreis · Tibber (Slot dashboard.card)", () => {
     );
     const axis = [...view.root.querySelectorAll(".day-axis span")].map((s) => s.textContent);
     expect(axis).toEqual(["Today", "12", "Tomorrow", "12", "24 h"]);
+  });
+
+  it("Zeiger über einer Säule: in der Leiste deren Stunde und Preis statt „Jetzt“", async () => {
+    const view = await render(2, MIDNIGHT + 10 * H, { options: { days: 2 } });
+    const bars = view.query<Bars>("tibber-price-bars")!;
+    await bars.updateComplete;
+    const svgEl = bars.shadowRoot!.querySelector("svg")!;
+    const step = 260 / 48;
+    // Mitte der Säule von morgen 13 Uhr (Index 37)
+    svgEl.dispatchEvent(new PointerEvent("pointermove", { clientX: 37.5 * step }));
+    await view.update();
+    await bars.updateComplete;
+    expect(labels(view)[0]).toBe('tibber.card.hoursTomorrow {"from":"13","to":"14"}');
+    expect(view.text("tibber-current")).toBe("5,6 ct");
+    expect(rectsOf(bars)[37]?.getAttribute("class")).toBe("hover");
+    svgEl.dispatchEvent(new PointerEvent("pointermove", { clientX: 13.5 * step }));
+    await view.update();
+    expect(labels(view)[0]).toBe('tibber.card.hours {"from":"13","to":"14"}');
+    expect(view.text("tibber-current")).toBe("12,0 ct");
+    svgEl.dispatchEvent(new PointerEvent("pointerleave"));
+    await view.update();
+    expect(labels(view)[0]).toBe("tibber.card.stat.now");
+    expect(view.text("tibber-current")).toBe("30,0 ct");
+  });
+
+  it("hourAt: Stunde unter dem Zeiger, ohne Preis oder außerhalb -1", () => {
+    const hours = [
+      { start: 0, end: H, price: 10 },
+      { start: H, end: 2 * H, price: null },
+    ];
+    expect(hourAt(hours, 10, 100)).toBe(0);
+    expect(hourAt(hours, 60, 100)).toBe(-1);
+    expect(hourAt(hours, -1, 100)).toBe(-1);
+    expect(hourAt(hours, 100, 100)).toBe(-1);
+    expect(hourAt(hours, 10, 0)).toBe(-1);
   });
 
   it("zwei Tage ohne Preise für morgen: Hinweis in der zweiten Hälfte, morgen ohne Werte", async () => {

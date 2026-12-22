@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Fährst du in der Karte „PV-Prognose“ mit der Maus über das Diagramm, zeigt die Leiste statt der Werte für heute die Prognose und die Ist-Erzeugung zu dieser Uhrzeit
+- Die Karte passt sich wieder ihrer Spalte an, wenn die Übersicht schmaler wird, etwa nach dem Ausklappen der Seitenleiste
+
 ## 1.2.1 (2026-12-22)
 
 - Verständlicher Hinweis, wenn Forecast.Solar keine Daten von PVGIS bekommt. Das passiert vor allem nach einer Änderung von Neigung oder Ausrichtung, solange PVGIS nicht erreichbar ist. Bisher zeigte der Verbindungstest nur „No PVGIS database available“. Jetzt erklärt er, dass das meist vorübergehend ist, dass du trotzdem speichern kannst und dass voltgate alle 15 Minuten neu abfragt

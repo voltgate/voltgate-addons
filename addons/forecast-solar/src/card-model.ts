@@ -107,6 +107,11 @@ export function actualSlots(points: readonly SeriesPoint[]): ValueSlot[] {
     .map((point) => ({ start: point.ts, end: point.ts + QUARTER_MS, value: point.avg ?? 0 }));
 }
 
+/** Slot, der den Zeitpunkt `ts` enthält, `null` ohne */
+export function slotAt(slots: readonly ValueSlot[], ts: number): ValueSlot | null {
+  return slots.find((slot) => slot.start <= ts && ts < slot.end) ?? null;
+}
+
 /** Abweichung des Ist von der Prognose in ganzen Prozent, `null` ohne Prognose */
 export function deviation(actual: number, expected: number): number | null {
   if (!(expected > 0)) return null;

@@ -40,9 +40,12 @@
     "missingSome": "{missing} von {total} Dachflächen ohne Prognose, die Werte sind zu niedrig.",
     "failed": "Forecast.Solar meldet einen Fehler, voltgate fragt alle 15 Minuten neu ab.",
     "devices": "Zu den Geräten",
+    "at": "{time} Uhr",
+    "atTomorrow": "Morgen {time} Uhr",
     "stat": {
       "today": "Heute",
       "actual": "Bisher",
+      "actualAt": "Ist",
       "deviation": "Abweichung",
       "tomorrow": "Morgen",
       "total": "Zusammen"

@@ -40,9 +40,12 @@
     "missingSome": "{missing} of {total} roof planes without a forecast, the values are too low.",
     "failed": "Forecast.Solar reports an error, voltgate retries every 15 minutes.",
     "devices": "Go to devices",
+    "at": "{time}",
+    "atTomorrow": "Tomorrow {time}",
     "stat": {
       "today": "Today",
       "actual": "So far",
+      "actualAt": "Actual",
       "deviation": "Deviation",
       "tomorrow": "Tomorrow",
       "total": "Total"

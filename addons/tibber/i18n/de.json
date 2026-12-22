@@ -45,6 +45,7 @@
     "title": "Strompreis · Tibber",
     "cheapestNow": "jetzt",
     "hours": "{from}–{to} Uhr",
+    "hoursTomorrow": "Morgen {from}–{to} Uhr",
     "pending": "ab ca. 13 Uhr",
     "pendingChart": "Preise für morgen ab ca. 13 Uhr",
     "chartTwoDays": "Strompreis heute und morgen je Stunde, {min} bis {max} ct/kWh",
