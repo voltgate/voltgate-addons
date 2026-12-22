@@ -1,5 +1,6 @@
 // HTTP-Fake eines Shelly-Geräts für Tests und E2E: Gen1 (REST, Basic-Auth) und Gen2 (RPC,
-// Digest-Auth SHA-256 nach RFC 7616, unabhängig von src/digest.ts geprüft)
+// Digest-Auth SHA-256 nach RFC 7616, unabhängig von src/digest.ts geprüft). Die MAC steht in jedem
+// Status (`sys.mac` bzw. `mac`); `errors` bildet Schutzabschaltungen nach
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -18,6 +19,13 @@ export interface FakeShellyState {
   on: boolean;
   load: number;
   energyWh: number;
+  /** MAC im Status (z. B. ein anderes Gerät unter derselben Adresse) */
+  mac: string;
+  /**
+   * Schutzabschaltungen: Gen2 `switch:0.errors`; Gen1 `overpower` → `relays[0].overpower`,
+   * `overtemp` → `overtemperature` (Relais und Gerät). Leer: die Felder fehlen
+   */
+  errors: string[];
   /** `METHODE pfad` bzw. RPC-Methode jeder beantworteten Anfrage */
   requests: string[];
 }
@@ -40,6 +48,7 @@ export async function startFakeShelly(options: FakeShellyOptions): Promise<FakeS
     on: false,
     load: options.load ?? 100,
     energyWh: 1234.5,
+    ...{ mac: MAC, errors: [] },
     requests: [],
   };
   const handler = options.gen === 2 ? new Gen2(options, id, state) : new Gen1(options, state);
@@ -104,7 +113,11 @@ class Gen2 implements Handler {
   private call(method: string, params: Json): Json {
     const { state } = this;
     const power = state.on ? state.load : 0;
-    const sw = { id: 0, output: state.on, apower: power, aenergy: { total: state.energyWh } };
+    const errors = state.errors.length > 0 ? { errors: state.errors } : {};
+    const sw = {
+      ...{ id: 0, output: state.on, apower: power, aenergy: { total: state.energyWh } },
+      ...errors,
+    };
     if (method === "Switch.GetStatus") return { result: sw };
     if (method === "Switch.Set") {
       const wasOn = state.on;
@@ -116,8 +129,10 @@ class Gen2 implements Handler {
   }
 
   private status(sw: Json): Json {
-    if (this.options.kind !== "em") return { "switch:0": sw };
+    const sys = { sys: { mac: this.state.mac, restart_required: false } };
+    if (this.options.kind !== "em") return { "switch:0": sw, ...sys };
     return {
+      ...sys,
       "em:0": { id: 0, total_act_power: this.state.load },
       "emdata:0": { id: 0, total_act: this.state.energyWh, total_act_ret: 42 },
     };
@@ -166,11 +181,23 @@ class Gen1 implements Handler {
     const { state } = this;
     if (this.options.kind === "em") {
       const phase = { power: state.load / 3, total: state.energyWh / 3, total_returned: 10 };
-      return { emeters: [phase, phase, phase] };
+      return { mac: state.mac, emeters: [phase, phase, phase] };
     }
     const power = state.on ? state.load : 0;
+    const relay = { ison: state.on, ...this.protection() };
+    const device = state.errors.includes("overtemp") ? { overtemperature: true } : {};
     // Gen1 zählt in Wattminuten
-    return { relays: [{ ison: state.on }], meters: [{ power, total: state.energyWh * 60 }] };
+    const meters = [{ power, total: state.energyWh * 60 }];
+    return { mac: state.mac, relays: [relay], meters, ...device };
+  }
+
+  private protection(): Json {
+    const { errors } = this.state;
+    if (errors.length === 0) return {};
+    return {
+      overpower: errors.includes("overpower"),
+      overtemperature: errors.includes("overtemp"),
+    };
   }
 
   private authorized(header: string): boolean {

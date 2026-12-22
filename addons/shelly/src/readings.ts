@@ -1,8 +1,12 @@
-// Zustand und Messwerte lesen bzw. schalten, je nach Generation (Gen1 REST, Gen2+ RPC)
+// Zustand und Messwerte lesen bzw. schalten, je nach Generation (Gen1 REST, Gen2+ RPC). Jede
+// Abfrage liefert auch die MAC (`sys.mac` bzw. `mac`) als Kennung; Schutzabschaltungen (Gen2+
+// `switch:<ch>.errors`, Gen1 `overpower`/`overtemperature`) sind Fehler
 import { ShellyError, type ShellyClient } from "./client.js";
 
 export interface SwitchReading {
   on: boolean;
+  /** MAC aus dem Status; `null`, wenn sie fehlt */
+  mac: string | null;
   /** Leistung in W; `null` bei Geräten ohne Messung */
   power: number | null;
   /** Zählerstand in Wh */
@@ -10,6 +14,8 @@ export interface SwitchReading {
 }
 
 export interface MeterReading {
+  /** MAC aus dem Status; `null`, wenn sie fehlt */
+  mac: string | null;
   power: number;
   energyImport: number | null;
   energyExport: number | null;
@@ -30,19 +36,50 @@ export function wattMinutesToWh(total: number | null): number | null {
   return total === null ? null : total / 60;
 }
 
+/** MAC aus `Shelly.GetStatus` (`sys.mac`) bzw. Gen1 `/status` (`mac`) */
+export function macOf(gen: number, status: Json): string | null {
+  const mac = gen >= 2 ? obj(status.sys).mac : status.mac;
+  return typeof mac === "string" && mac !== "" ? mac : null;
+}
+
+/** Schutzabschaltung: `protection` mit den gemeldeten Werten in `values` (fürs Log) */
+export class ProtectionError extends ShellyError {
+  constructor(readonly values: Json) {
+    super("protection", "shelly.status.protection");
+  }
+}
+
 export async function readSwitch(client: ShellyClient, channel: number): Promise<SwitchReading> {
   const { gen } = await client.deviceInfo();
-  if (gen >= 2) {
-    const status = await client.rpc("Switch.GetStatus", { id: channel });
-    const energy = num(obj(status.aenergy).total);
-    return { on: status.output === true, power: num(status.apower), energy };
-  }
-  const status = await client.get("/status");
+  if (gen >= 2) return switchOfGen2(await client.rpc("Shelly.GetStatus"), channel);
+  return switchOfGen1(await client.get("/status"), channel);
+}
+
+/** `switch:<ch>` aus `Shelly.GetStatus`; `errors` (nicht leer) ist eine Schutzabschaltung */
+export function switchOfGen2(status: Json, channel: number): SwitchReading {
+  const sw = status[`switch:${channel}`];
+  if (typeof sw !== "object" || sw === null)
+    throw new ShellyError("protocol", `No switch ${channel}`);
+  const state = obj(sw);
+  if (Array.isArray(state.errors) && state.errors.length > 0)
+    throw new ProtectionError({ errors: state.errors });
+  const energy = num(obj(state.aenergy).total);
+  const mac = macOf(2, status);
+  return { on: state.output === true, power: num(state.apower), energy, mac };
+}
+
+/** Gen1: `relays[ch]` mit `overpower`/`overtemperature`, dazu `overtemperature` des Geräts */
+export function switchOfGen1(status: Json, channel: number): SwitchReading {
   const relay = Array.isArray(status.relays) ? obj(status.relays[channel]) : null;
   if (!relay || typeof relay.ison !== "boolean")
     throw new ShellyError("protocol", `No relay ${channel}`);
+  const flags = { overpower: relay.overpower, overtemperature: relay.overtemperature };
+  const device = { deviceOvertemperature: status.overtemperature };
+  if ([...Object.values(flags), ...Object.values(device)].includes(true))
+    throw new ProtectionError({ ...flags, ...device });
   const meter = Array.isArray(status.meters) ? obj(status.meters[channel]) : {};
-  return { on: relay.ison, power: num(meter.power), energy: wattMinutesToWh(num(meter.total)) };
+  const energy = wattMinutesToWh(num(meter.total));
+  return { on: relay.ison, power: num(meter.power), energy, mac: macOf(1, status) };
 }
 
 export async function setSwitch(client: ShellyClient, channel: number, on: boolean): Promise<void> {
@@ -53,12 +90,15 @@ export async function setSwitch(client: ShellyClient, channel: number, on: boole
 
 export async function readMeter(client: ShellyClient, channel: number): Promise<MeterReading> {
   const { gen } = await client.deviceInfo();
-  if (gen >= 2) return meterOfGen2(await client.rpc("Shelly.GetStatus"), channel);
-  return meterOfGen1(await client.get("/status"), channel);
+  const status = gen >= 2 ? await client.rpc("Shelly.GetStatus") : await client.get("/status");
+  const reading = gen >= 2 ? meterOfGen2(status, channel) : meterOfGen1(status, channel);
+  return { ...reading, mac: macOf(gen, status) };
 }
 
+type MeterValues = Omit<MeterReading, "mac">;
+
 /** EM (Pro 3EM, Summe), EM1 (Pro EM, EM Gen3), PM1 (Plus PM Mini) oder Switch mit Messung */
-export function meterOfGen2(status: Json, channel: number): MeterReading {
+export function meterOfGen2(status: Json, channel: number): MeterValues {
   const em = status["em:0"];
   if (em) {
     const data = obj(status["emdata:0"]);
@@ -73,14 +113,14 @@ export function meterOfGen2(status: Json, channel: number): MeterReading {
   return reading(pm.apower, obj(pm.aenergy).total, obj(pm.ret_aenergy).total);
 }
 
-function reading(power: unknown, energyImport: unknown, energyExport: unknown): MeterReading {
+function reading(power: unknown, energyImport: unknown, energyExport: unknown): MeterValues {
   const value = num(power);
   if (value === null) throw new ShellyError("protocol", "No meter with a power value");
   return { power: value, energyImport: num(energyImport), energyExport: num(energyExport) };
 }
 
 /** Shelly 3EM: Summe der drei Phasen; EM: Kanal; PM-Geräte: `meters[]` in Wattminuten */
-export function meterOfGen1(status: Json, channel: number): MeterReading {
+export function meterOfGen1(status: Json, channel: number): MeterValues {
   const emeters = Array.isArray(status.emeters) ? status.emeters.map(obj) : [];
   if (emeters.length > 0) {
     const used = emeters.length === 3 ? emeters : [obj(emeters[channel])];

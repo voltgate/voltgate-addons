@@ -17,9 +17,13 @@
     "standbyPower": "Standby power"
   },
   "help": {
+    "host": "Best use a fixed address in the router (DHCP reservation); if another device gets the address, voltgate notices it by its identity and sends no commands",
     "password": "Only needed if authentication is enabled on the device (Gen2+: user admin)",
     "user": "Gen1 devices only; Gen2+ always uses admin",
     "standbyPower": "Power up to this value counts as 0 W; only for devices with a switch"
+  },
+  "status": {
+    "protection": "Protection shutdown on the device (overload, overtemperature or voltage)"
   },
   "test": {
     "ok": "{model} reached · channels: {channels} · Gen {gen} · firmware {fw}",

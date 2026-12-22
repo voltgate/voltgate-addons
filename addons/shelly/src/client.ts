@@ -24,8 +24,11 @@ export interface ShellyInfo {
   auth: boolean;
 }
 
-/** `network`: nicht erreichbar, `auth`: Passwort fehlt oder falsch, `protocol`: sonstiges */
-export type ShellyErrorKind = "network" | "auth" | "protocol";
+/**
+ * `network`: nicht erreichbar, `auth`: Passwort fehlt oder falsch, `protection`: Schutzabschaltung
+ * am Gerät (Nachricht ist ein i18n-Schlüssel), `protocol`: sonstiges
+ */
+export type ShellyErrorKind = "network" | "auth" | "protection" | "protocol";
 
 export class ShellyError extends Error {
   override name = "ShellyError";

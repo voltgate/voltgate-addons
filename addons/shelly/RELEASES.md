@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- voltgate merkt sich die MAC-Adresse des Shelly. Antwortet unter der Adresse plötzlich ein anderes
+  Gerät, etwa nach einer neuen IP-Vergabe im Router, sendet voltgate keine Befehle mehr an es und
+  zeigt das an der Verbindung an. Am besten gibst du jedem Shelly im Router eine feste Adresse
+- Schaltet der Shelly sich selbst ab (Überlast, Übertemperatur oder Spannung), zeigt voltgate das
+  als Fehler am Gerät und steuert es nicht, bis der Shelly wieder normal meldet
+- Braucht voltgate 0.17.0
+
 ## 2.0.0 (2026-12-18)
 
 - Ein Gerätetyp „Shelly“ für Steckdosen, Relais und Zähler; was das Gerät kann, erkennt der

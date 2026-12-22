@@ -1,4 +1,5 @@
-// Gerätetyp `shelly`: Steckdosen, Relais und Zähler; Fähigkeiten aus dem Verbindungstest
+// Gerätetyp `shelly`: Steckdosen, Relais und Zähler; Fähigkeiten aus dem Verbindungstest, Kennung
+// ist die MAC aus jeder Abfrage, eine Schutzabschaltung am Gerät ist der Status `error`
 import {
   polledDevice,
   type DeviceContext,
@@ -8,7 +9,9 @@ import {
 } from "@voltgate/sdk/worker";
 import { ShellyClient, ShellyError, type ShellyInfo } from "./client.js";
 import { detect, METER, SWITCH, type Detected, type DetectError } from "./detect.js";
+import { normalizeMac, protectionLogged, reportMac } from "./identity.js";
 import {
+  macOf,
   readMeter,
   readSwitch,
   setSwitch,
@@ -58,8 +61,8 @@ export const shelly: DeviceType<ShellyConfig> = {
     if (!ctx.provides.includes(SWITCH)) return meterDevice(ctx, config, client, test);
     const standby = config.standbyPower ?? 0;
     const measures = ctx.provides.includes(METER);
-    const poll = async () =>
-      publishSwitch(ctx, await readSwitch(client, channel), measures ? standby : null);
+    const read = protectionLogged(ctx.logger, () => readSwitch(client, channel));
+    const poll = async () => publishSwitch(ctx, await read(), measures ? standby : null);
     return polled(ctx, config, poll, (refresh) => ({
       command: async (_capability, _name, args) => {
         await setSwitch(client, channel, args.on === true);
@@ -84,6 +87,7 @@ function meterDevice(
 
 /** `standby` = `null`: die Verbindung misst nicht (kein `meter.power@1`) */
 function publishSwitch(ctx: DeviceContext, reading: SwitchReading, standby: number | null): void {
+  reportMac(ctx, reading.mac);
   ctx.publish(SWITCH, { on: reading.on });
   if (reading.power === null || standby === null) return;
   const power = reading.power <= standby ? 0 : reading.power;
@@ -91,6 +95,7 @@ function publishSwitch(ctx: DeviceContext, reading: SwitchReading, standby: numb
 }
 
 function publishMeter(ctx: DeviceContext, reading: MeterReading): void {
+  reportMac(ctx, reading.mac);
   const { energyImport, energyExport } = reading;
   ctx.publish(METER, {
     power: reading.power,
@@ -109,7 +114,10 @@ function defined(values: Record<string, number | null>): Record<string, number> 
 export async function testConnection(client: ShellyClient, channel: number): Promise<TestResult> {
   try {
     const info = await client.deviceInfo();
-    return resultOf(info, detect(info, await statusOf(client, info), channel), channel);
+    const status = await statusOf(client, info);
+    const result = resultOf(info, detect(info, status, channel), channel);
+    const identity = normalizeMac(macOf(info.gen, status) ?? info.mac);
+    return result.ok && identity !== null ? { ...result, identity } : result;
   } catch (err) {
     const key = err instanceof ShellyError && err.kind === "auth" ? "auth" : "failed";
     const error = err instanceof Error ? err.message : String(err);

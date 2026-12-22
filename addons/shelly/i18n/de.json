@@ -17,9 +17,13 @@
     "standbyPower": "Standby-Leistung"
   },
   "help": {
+    "host": "Am besten eine feste Adresse im Router (DHCP-Reservierung); bekommt die Adresse ein anderes Gerät, erkennt voltgate das an der Kennung und sendet keine Befehle",
     "password": "Nur nötig, wenn im Gerät die Anmeldung aktiviert ist (Gen2+: Benutzer admin)",
     "user": "Nur für Gen1-Geräte; Gen2+ verwendet immer admin",
     "standbyPower": "Leistung bis zu diesem Wert gilt als 0 W; nur bei Geräten mit Schalter"
+  },
+  "status": {
+    "protection": "Schutzabschaltung am Gerät (Überlast, Übertemperatur oder Spannung)"
   },
   "test": {
     "ok": "{model} erreicht · Kanäle: {channels} · Gen {gen} · Firmware {fw}",

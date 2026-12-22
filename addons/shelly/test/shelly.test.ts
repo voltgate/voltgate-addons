@@ -117,6 +117,7 @@ describe("Shelly Gen2", () => {
       message: { key: "shelly.test.ok", params: { model, channels: 1, gen: 2, fw: "1.4.4" } },
       provides: BOTH,
       model,
+      identity: "aabbccddeeff",
     });
   });
 
@@ -254,6 +255,63 @@ describe("Shelly Gen1", () => {
     expect(meter.energyImport).toBeCloseTo(1234.5);
     expect(meter.energyExport).toBe(30);
     await handle.stop?.();
+  });
+});
+
+describe("Kennung und Schutzabschaltung", () => {
+  it.each([1, 2] as const)("Gen%s: meldet die MAC als Kennung, normalisiert", async (gen) => {
+    const { ctx, handle } = await deviceFor({ gen });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.identities).toEqual(["aabbccddeeff"]);
+    expect(await handle.test?.()).toMatchObject({ ok: true, identity: "aabbccddeeff" });
+    await handle.stop?.();
+  });
+
+  it("meldet eine andere MAC unter derselben Adresse mit der nächsten Abfrage", async () => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2 });
+    await handle.start?.();
+    await settle(ctx);
+    fake.state.mac = "11:22:33:44:55:66";
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(ctx.identities).toEqual(["aabbccddeeff", "112233445566"]);
+    await handle.stop?.();
+  });
+
+  it("meldet auch einen Zähler mit seiner MAC", async () => {
+    const { ctx, handle } = await deviceFor({ gen: 2, kind: "em" });
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.identities).toEqual(["aabbccddeeff"]);
+    await handle.stop?.();
+  });
+
+  it.each([
+    [2, ["overpower"]],
+    [2, ["overtemp", "overvoltage"]],
+    [1, ["overpower"]],
+    [1, ["overtemp"]],
+  ] as const)("Gen%s mit %j: Status error, kein Befehl, Werte im Log", async (gen, errors) => {
+    const { ctx, handle, fake } = await deviceFor({ gen });
+    fake.state.errors = [...errors];
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toEqual({ state: "error", message: "shelly.status.protection" });
+    expect(ctx.published).toEqual([]);
+    expect(ctx.lines.filter((line) => line.includes("shelly protection"))).toHaveLength(1);
+    await handle.stop?.();
+  });
+
+  it("ohne Felder bzw. mit leerer Liste ist das Gerät ok", async () => {
+    for (const gen of [1, 2] as const) {
+      const { ctx, handle } = await deviceFor({ gen });
+      await handle.start?.();
+      await settle(ctx);
+      expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
+      await handle.stop?.();
+      await fake?.close();
+    }
+    fake = undefined;
   });
 });
 
