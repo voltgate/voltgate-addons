@@ -446,3 +446,91 @@ describe("LG ESS: Discovery", () => {
     });
   });
 });
+
+describe("LG ESS: Debug-Log", () => {
+  const linesWith = (ctx: Ctx, msg: string) =>
+    ctx.lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt Anmeldung, Einstellungen und Modell nur beim Wechsel", async () => {
+    const { clock, create } = await setup({ model: "home-15" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    for (let poll = 2; poll <= 4; poll++) {
+      clock.advance(SETTINGS_INTERVAL_MS);
+      await settle(ctx, poll);
+    }
+    expect(linesWith(ctx, "lg ess login")).toEqual([
+      'level=debug msg="lg ess login" ess=127.0.0.1 ok=true',
+    ]);
+    expect(linesWith(ctx, "lg battery settings")).toEqual([
+      'level=debug msg="lg battery settings" backup=false backupSoc=20 autocharge=false mode=normal',
+    ]);
+    expect(linesWith(ctx, "lg ess model")).toHaveLength(1);
+    expect(linesWith(ctx, "lg ess model")[0]).toMatch(/model=home-15 isGridSelling=/);
+  });
+
+  it("loggt eine abgelaufene Sitzung mit Pfad", async () => {
+    const { fake, clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    fake.expireSession();
+    clock.advance(5000);
+    await settle(ctx, 2);
+    expect(linesWith(ctx, "lg ess session expired")).toEqual([
+      'level=debug msg="lg ess session expired" ess=127.0.0.1 path=/v1/user/essinfo/home',
+    ]);
+    expect(linesWith(ctx, "lg ess login")).toHaveLength(2);
+  });
+
+  it("loggt eine gescheiterte Anmeldung mit Zahl und Wartezeit", async () => {
+    const { create } = await setup({ model: "home-8-10" }, { password: "falsch" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    expect(linesWith(ctx, "lg ess login failed")).toEqual([
+      'level=debug msg="lg ess login failed" ess=127.0.0.1 failures=1 retryMs=2000',
+    ]);
+  });
+
+  it("loggt den Weg in set (schreiben, aufwecken, während des Aufweckens nichts) und das Schreiben", async () => {
+    const { clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("battery.control@1", "setMode", { mode: "hold" });
+    await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
+    await handle.command?.("battery.control@1", "setMode", { mode: "normal" });
+    clock.advance(WAKE_UP_MS);
+    await until(() => linesWith(ctx, "lg battery wake-up finished").length === 1);
+    expect(linesWith(ctx, "lg battery mode")).toEqual([
+      'level=debug msg="lg battery mode" mode=hold path=write backupSoc=56 autocharge=false',
+      'level=debug msg="lg battery mode" mode=normal path=wake-up backupSoc=20 autocharge=false',
+      'level=debug msg="lg battery mode" mode=normal path=skip-during-wake-up backupSoc=20 autocharge=false',
+    ]);
+    expect(linesWith(ctx, "lg battery write")).toEqual([
+      'level=debug msg="lg battery write" ess=127.0.0.1 backupSoc=56 autocharge=false status=success',
+      'level=debug msg="lg battery write" ess=127.0.0.1 backupSoc=100 autocharge=true status=success',
+      'level=debug msg="lg battery write" ess=127.0.0.1 backupSoc=20 autocharge=false status=success',
+    ]);
+    expect(linesWith(ctx, "lg battery wake-up started")).toHaveLength(1);
+    expect(linesWith(ctx, "lg battery wake-up finished")).toEqual([
+      'level=debug msg="lg battery wake-up finished" backupSoc=20 autocharge=false',
+    ]);
+  });
+
+  it("schreibt weder Passwort noch auth_key ins Log", async () => {
+    const { fake, clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    fake.expireSession();
+    clock.advance(5000);
+    await settle(ctx, 2);
+    await handle.command?.("battery.control@1", "setMode", { mode: "charge" });
+    const log = ctx.lines.join("\n");
+    expect(fake.authKeys).toHaveLength(2);
+    for (const secret of [fake.password, ...fake.authKeys]) expect(log).not.toContain(secret);
+  });
+});

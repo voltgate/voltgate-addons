@@ -1,5 +1,5 @@
 // Kennung einer Verbindung (→ ADR-009): die MAC der Steckdose in einer festen Schreibweise
-import type { DeviceContext, Logger } from "@voltgate/sdk/worker";
+import { failureLog, type DeviceContext, type Logger } from "@voltgate/sdk/worker";
 import { ProtectionError } from "./client.js";
 
 /** Kleinbuchstaben, nur Hex-Ziffern (`AA-BB-…` und `aabb…` ergeben dasselbe); leer → `null` */
@@ -15,21 +15,18 @@ export function reportMac(ctx: DeviceContext, mac: string | null): void {
 }
 
 /**
- * Abfrage mit Log der Schutzabschaltung: die gemeldeten Werte einmal je Änderung, nach einer
- * Abfrage ohne Schutzabschaltung wieder neu
+ * Abfrage mit Log der Schutzabschaltung: Beginn als `warn` mit den gemeldeten Werten, andere Werte
+ * während der Abschaltung als `debug`, das Ende als `info`
  */
 export function protectionLogged<T>(logger: Logger, read: () => Promise<T>): () => Promise<T> {
-  let logged: string | null = null;
+  const protection = failureLog(logger, "tapo protection", "tapo protection cleared");
   return async () => {
     try {
       const result = await read();
-      logged = null;
+      protection.recovered();
       return result;
     } catch (err) {
-      if (!(err instanceof ProtectionError)) throw err;
-      const values = JSON.stringify(err.values);
-      if (values !== logged) logger.warn("tapo protection", { values });
-      logged = values;
+      if (err instanceof ProtectionError) protection.failed(JSON.stringify(err.values));
       throw err;
     }
   };

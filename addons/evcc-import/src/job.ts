@@ -40,7 +40,10 @@ export class ImportJob {
     this.analyze(file);
   }
 
-  /** Eine einzige Zustandsänderung, damit der Long-Poll keinen Zwischenstand sieht */
+  /**
+   * Eine einzige Zustandsänderung, damit der Long-Poll keinen Zwischenstand sieht. Im Log nie der
+   * Dateiname (oft mit Namen oder Ort)
+   */
   private analyze(file: UploadedFile): void {
     this.path = file.path;
     const upload = { name: file.name, size: file.size };
@@ -49,9 +52,11 @@ export class ImportJob {
       const db = EvccDb.open(file.path);
       const sources = sourcesOf(db.entities(), db.loadpoints());
       db.close();
+      this.ctx.logger.debug("evcc file checked", { sources: sources.length, size: file.size });
       this.update({ ...reset, phase: "ready", file: upload, sources });
     } catch (err) {
       if (!(err instanceof EvccDbError)) throw err;
+      this.ctx.logger.info("evcc file rejected", { reason: err.reason.key });
       this.update({ ...reset, phase: "error", file: upload, sources: [], error: err.reason });
     }
   }
@@ -74,6 +79,7 @@ export class ImportJob {
     const report = await this.withDbAsync((db) =>
       runImport(plan, {
         ...{ db, history: this.ctx.history, timezone, now: () => this.ctx.clock.now() },
+        logger: this.ctx.logger,
         onProgress: (done, total) => this.update({ progress: { done, total } }),
       }),
     );

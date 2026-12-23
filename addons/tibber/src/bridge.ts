@@ -21,7 +21,8 @@ export class NoNodeDataError extends TibberError {
   }
 }
 
-export type BridgeReading = SmlReading & { crcErrors: number; raw: Uint8Array };
+/** `path` = Pfad der Antwort (wechselt bei 404 auf die andere Firmware-Variante) */
+export type BridgeReading = SmlReading & { crcErrors: number; raw: Uint8Array; path: string };
 
 export class PulseBridge {
   /** Index in `PATHS`; wechselt bei 404 auf die andere Firmware-Variante */
@@ -43,7 +44,7 @@ export class PulseBridge {
     const reading = readMeter(raw);
     if (reading.power === null)
       throw new TibberError("protocol", "Meter sends no power (OBIS 16.7.0) – PIN entered?");
-    return { ...reading, raw };
+    return { ...reading, raw, path: PATHS[this.path] };
   }
 
   private async get(): Promise<Response> {

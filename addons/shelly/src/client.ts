@@ -1,5 +1,7 @@
 // HTTP-Zugang zu Shelly-Geräten: `/shelly` (ohne Auth), Gen2+ über `/rpc` mit Digest-Auth,
-// Gen1 über REST-Pfade mit Basic-Auth. Ablauf wie in evcc (`meter/shelly/connection.go`, MIT)
+// Gen1 über REST-Pfade mit Basic-Auth. Ablauf wie in evcc (`meter/shelly/connection.go`, MIT).
+// Nie Passwort, Auth-Header oder Nonce loggen
+import type { Logger } from "@voltgate/sdk/worker";
 import { digestHeader, parseChallenge, type DigestChallenge } from "./digest.js";
 
 export interface ShellyOptions {
@@ -9,6 +11,8 @@ export interface ShellyOptions {
   user: string;
   password: string;
   timeoutMs?: number;
+  /** Debug-Zeilen zu Gerät und Anmeldung; ohne (Discovery) nichts */
+  logger?: Logger;
 }
 
 /** Angaben aus `GET /shelly`, für Gen1 und Gen2+ vereinheitlicht */
@@ -57,7 +61,10 @@ export class ShellyClient {
 
   /** `GET /shelly`; das Ergebnis bleibt für die Lebensdauer des Clients gespeichert */
   async deviceInfo(): Promise<ShellyInfo> {
-    this.info ??= parseInfo(await this.json(await this.send("GET", "/shelly")));
+    if (this.info) return this.info;
+    this.info = parseInfo(await this.json(await this.send("GET", "/shelly")));
+    const { gen, app, fw, auth } = this.info;
+    this.opts.logger?.debug("shelly device", { gen, app, fw, auth });
     return this.info;
   }
 
@@ -68,6 +75,7 @@ export class ShellyClient {
     if (response.status === 401) {
       this.challenge = parseChallenge(response.headers.get("www-authenticate"));
       this.nc = 0;
+      this.opts.logger?.debug("shelly digest challenge", { method });
       if (!this.challenge || !this.opts.password) throw authError(method);
       response = await this.send("POST", "/rpc", body, this.digest());
     }

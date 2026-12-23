@@ -1,6 +1,15 @@
 // Gerätetyp `tibber-tariff` (tariff.prices@1): fragt stündlich ab, ab 13 Uhr alle 15 min, bis die
 // Preise für morgen vorliegen; nach einem Fehler erneut nach 5 min
-import type { DeviceContext, DeviceHandle, TestResult, TimerHandle } from "@voltgate/sdk/worker";
+import {
+  changeLog,
+  failureLog,
+  type ChangeLog,
+  type DeviceContext,
+  type DeviceHandle,
+  type FailureLog,
+  type TestResult,
+  type TimerHandle,
+} from "@voltgate/sdk/worker";
 import { TibberApi, TibberError } from "./api.js";
 import {
   nextPollMs,
@@ -43,12 +52,16 @@ export function tariffDevice(ctx: DeviceContext, config: TariffConfig): DeviceHa
 class TariffPoller {
   private timer: TimerHandle | null = null;
   private stopped = false;
-  private failing = false;
+  private readonly failures: FailureLog;
+  private readonly changes: ChangeLog;
 
   constructor(
     private readonly ctx: DeviceContext,
     private readonly load: () => Promise<Prices>,
-  ) {}
+  ) {
+    this.failures = failureLog(ctx.logger, "tibber prices failed", "tibber prices available again");
+    this.changes = changeLog(ctx.logger);
+  }
 
   start(): void {
     void this.run();
@@ -66,8 +79,9 @@ class TariffPoller {
       const prices = await this.load();
       this.ctx.publish("tariff.prices@1", { slots: prices.slots, currency: prices.currency });
       this.ctx.status("ok");
-      this.failing = false;
+      this.failures.recovered();
       delay = nextPollMs(this.ctx.clock.now(), prices);
+      this.loaded(prices, delay);
     } catch (err) {
       this.report(err instanceof Error ? err.message : String(err));
     }
@@ -75,9 +89,16 @@ class TariffPoller {
   }
 
   private report(message: string): void {
-    if (!this.failing) this.ctx.logger.warn("tibber prices failed", { error: message });
-    this.failing = true;
+    this.failures.failed(message);
     this.ctx.status("error", message.slice(0, 500));
+  }
+
+  /** Nur bei neuen Preisen (andere Zahl der Slots, morgen da): stündlich gleiche Preise schweigen */
+  private loaded(prices: Prices, delay: number): void {
+    const { slots, hasTomorrow } = prices;
+    const nextPoll = new Date(this.ctx.clock.now() + delay).toISOString();
+    const fields = { slots: slots.length, hasTomorrow, nextPoll };
+    this.changes.debug("tibber prices loaded", fields, { state: [slots[0]?.start, slots.length] });
   }
 }
 

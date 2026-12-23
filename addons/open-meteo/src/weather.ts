@@ -1,6 +1,7 @@
 // Gerätetyp `open-meteo-weather`: Wetter am Standort des Hauses alle 15 min als `weather@1`, mit
 // Open-Meteo als Quelle (CC BY 4.0 verlangt die Angabe neben der Anzeige)
 import {
+  changeLog,
   polledDevice,
   type DeviceContext,
   type DeviceHandle,
@@ -47,8 +48,14 @@ async function test(ctx: DeviceContext, config: WeatherConfig): Promise<TestResu
 }
 
 export function weatherDevice(ctx: DeviceContext, config: WeatherConfig): DeviceHandle {
+  const changes = changeLog(ctx.logger);
   const poll = async () => {
-    ctx.publish("weather@1", weatherValues(await currentWeather(ctx, config)));
+    const current = await currentWeather(ctx, config);
+    const code = current.weatherCode;
+    // Code ohne Wetterlage (fehlt in `conditions.ts`): einmal je neuem Code
+    if (code !== null && !conditionOf(code))
+      changes.debug("open-meteo unknown weather code", { code }, { state: code });
+    ctx.publish("weather@1", weatherValues(current));
   };
   return polledDevice(ctx, REFRESH_MS, poll, () => ({ test: () => test(ctx, config) }));
 }

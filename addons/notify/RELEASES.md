@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welches Ereignis kein Kanal
+  haben wollte und welche Nachricht über welchen Kanal (ntfy, Telegram, Webhook) hinausging, mit
+  Dauer. Inhalt, Thema, Chat-ID, Token und Adresse stehen nie im Log
+- Braucht voltgate 0.20.0
+
 ## 1.1.0 (2026-12-21)
 
 - ntfy: Beim Anlegen steht im Feld „Thema“ schon ein zufälliger Name wie `voltgate-haus-…` mit zehn Zeichen. Über den Button rechts im Feld erzeugst du einen neuen. So landen die Nachrichten verschiedener Häuser nicht im selben Thema

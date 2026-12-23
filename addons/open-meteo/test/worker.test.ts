@@ -94,3 +94,34 @@ describe("Open-Meteo-Client", () => {
     expect(currentUrl("http://x/", 1, 2)).toMatch(/^http:\/\/x\/v1\/forecast\?latitude=1\.0000/);
   });
 });
+
+describe("Open-Meteo: Debug-Log", () => {
+  const unknownLines = (h: WorkerHarness) =>
+    h.logs.filter((line) => line.includes('msg="open-meteo unknown weather code"'));
+
+  it("loggt einen unbekannten Code einmal, nie die Koordinaten", async () => {
+    fake = await startFakeOpenMeteo({
+      current: { temperature_2m: -2, weather_code: 44, cloud_cover: 80, is_day: 0 },
+    });
+    harness = await createWorkerHarness(ADDON, { location: FREIBURG, logLevel: "debug" });
+    const device = await harness.device("open-meteo-weather", { apiUrl: fake.url });
+    // Erst nach dem Ende einer Abfrage weiterstellen, sonst fällt der nächste Takt aus
+    await waitFor(() => device.states.length === 1);
+    for (let poll = 2; poll <= 3; poll++) {
+      await harness.clock.advanceAsync(15 * 60_000);
+      await waitFor(() => device.states.length === poll);
+    }
+    expect(unknownLines(harness)).toHaveLength(1);
+    expect(unknownLines(harness)[0]).toContain(" code=44");
+    const log = harness.logs.join("\n");
+    for (const coordinate of ["47.98", "7.88"]) expect(log).not.toContain(coordinate);
+  });
+
+  it("loggt bekannte Codes nicht", async () => {
+    fake = await startFakeOpenMeteo();
+    harness = await createWorkerHarness(ADDON, { location: FREIBURG, logLevel: "debug" });
+    const device = await harness.device("open-meteo-weather", { apiUrl: fake.url });
+    await waitFor(() => device.values("weather@1").temperature);
+    expect(unknownLines(harness)).toEqual([]);
+  });
+});

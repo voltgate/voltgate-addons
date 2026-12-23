@@ -48,6 +48,7 @@ async function clientOf(ctx: DeviceContext, config: TapoConfig): Promise<TapoCli
     protocol: stored,
     onProtocol: (protocol) => rememberProtocol(ctx, protocol),
     onLogin: () => rememberEmail(ctx, config.email),
+    logger: ctx.logger,
   });
 }
 

@@ -46,6 +46,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - Zeit und Timer im Addon nur über `ctx.clock` (ESLint); die Core-Uhr läuft im Simulator und in E2E im Zeitraffer
 - Sichtbare Texte nur als i18n-Schlüssel `<addon-id>.*`; Elemente einer View heißen `<addon-id>-…`
 - Kein `console.*`; Fehler nie verschlucken
+- Loggen: Zustände nur beim Wechsel über `changeLog`, Fehler mit Beginn und Ende über `failureLog` (beide `@voltgate/sdk/worker`), nie eine Zeile je Abfrage; Ereignisse (Anmeldung, Befehl) einmal als `debug`. Nie Zugangsdaten (Passwort, Token, `auth_key`, Cookie, Header), E-Mail, Konto-Kennungen, Ziele von Benachrichtigungen, URLs mit Schlüssel oder Koordinaten, Ortsnamen; Tests prüfen das mit den Zugangsdaten des Fakes (→ `../voltgate/docs/addon-development.md#logging`)
 - Nur öffentliche Einstiege von `@voltgate/sdk` in Addons (`worker`, `view`, `schema`, `testing`); `@voltgate/sdk/internal` nur in `scripts/`
 - Braucht ein Addon eine neue Plattform-Funktion: zuerst im Core-Repo, dann `npm run sdk:pack`, dann `engines.voltgate` anheben
 - Gerätetypen: `devices[].provides` nennt, was ein Gerät des Typs höchstens kann; `test()` meldet `provides` (was die Verbindung kann) und `model` (Klartext, ≤ 80 Zeichen), das Gerät liest und meldet nur `ctx.provides`. Ein Typ je Produktfamilie; alte Typen nur über `devices[].replaces` und mit einer Major-Version zusammenlegen

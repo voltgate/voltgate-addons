@@ -78,12 +78,22 @@ export class BatteryControl {
 
   /** `current`: zuletzt gelesene Einstellungen; aus `hold` nach `normal` wird erst geweckt */
   async set(mode: BatteryMode, soc: number, current: BatterySettings): Promise<void> {
-    if (mode === "normal" && this.pending) return;
+    if (mode === "normal" && this.pending)
+      return this.logMode(mode, "skip-during-wake-up", this.pending);
     await this.cancelWakeUp();
     const target = targetOf(mode, soc, this.limits);
-    if (mode === "normal" && modeOf(current, this.limits) === "hold") return this.wakeUp(target);
+    if (mode === "normal" && modeOf(current, this.limits) === "hold") {
+      this.logMode(mode, "wake-up", target);
+      return this.wakeUp(target);
+    }
+    this.logMode(mode, "write", target);
     await this.deps.write(target);
     await this.deps.kv.delete(this.deps.key);
+  }
+
+  /** Wie der Modus übersetzt wird: schreiben, erst aufwecken oder während des Aufweckens nichts tun */
+  private logMode(mode: BatteryMode, path: string, target: BatteryTarget): void {
+    this.deps.logger.debug("lg battery mode", { mode, path, ...target });
   }
 
   /** Beim Start: ein gesichertes Ziel (Neustart während des Aufweckens) sofort schreiben */
@@ -106,6 +116,7 @@ export class BatteryControl {
   private async wakeUp(target: BatteryTarget): Promise<void> {
     await this.deps.kv.set(this.deps.key, target);
     await this.deps.write(WAKE_UP);
+    this.deps.logger.debug("lg battery wake-up started");
     this.pending = target;
     this.timer = this.deps.clock.setTimeout(() => void this.finish(true), WAKE_UP_MS);
   }
@@ -132,6 +143,7 @@ export class BatteryControl {
   private async writeTarget(target: BatteryTarget, report: boolean): Promise<void> {
     try {
       await this.deps.write(target);
+      this.deps.logger.debug("lg battery wake-up finished", { ...target });
       await this.deps.kv.delete(this.deps.key);
       if (report) await this.deps.refresh();
     } catch (err) {

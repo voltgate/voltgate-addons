@@ -161,3 +161,49 @@ describe("notify: Ereignisfilter und Ruhezeit", () => {
     expect(isQuiet(at("13:00"), "", "", TZ)).toBe(false);
   });
 });
+
+describe("notify: Debug-Log", () => {
+  const linesOf = (lines: string[], msg: string) =>
+    lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt nicht gewollte Ereignisse und gesendete Nachrichten je Kanal, nie Ziel oder Token", async () => {
+    const { ctx, device } = await setup("notify-telegram", (url) => ({
+      botToken: "123:abc",
+      chatId: "4711",
+      apiUrl: url,
+      sessionStarted: false,
+    }));
+    await ctx.deliver(event("session.started"));
+    await ctx.deliver(event("session.ended"));
+    expect(linesOf(ctx.lines, "notification not wanted")).toEqual([
+      'level=debug msg="notification not wanted" event=session.started',
+    ]);
+    expect(linesOf(device.lines, "notification sent")).toEqual([
+      'level=debug msg="notification sent" event=session.ended channel=telegram ms=0',
+    ]);
+    const log = [...ctx.lines, ...device.lines].join("\n");
+    for (const secret of ["123:abc", "4711", "Wallbox"]) expect(log).not.toContain(secret);
+  });
+
+  it("nennt beim Webhook nur den Kanaltyp, nicht Adresse oder Header", async () => {
+    const { ctx, device } = await setup("notify-webhook", (url) => ({
+      url: `${url}/hook-geheim`,
+      headers: ["X-Token: geheim"],
+    }));
+    await ctx.deliver(event("session.ended"));
+    expect(linesOf(device.lines, "notification sent")[0]).toContain(" channel=webhook ");
+    expect([...ctx.lines, ...device.lines].join("\n")).not.toContain("geheim");
+  });
+
+  it("ntfy: weder Thema noch Token im Log", async () => {
+    const { ctx, device } = await setup("notify-ntfy", (url) => ({
+      server: `${url}/`,
+      topic: "mein-thema",
+      token: "tk-geheim",
+    }));
+    await ctx.deliver(event("session.ended"));
+    expect(linesOf(device.lines, "notification sent")[0]).toContain(" channel=ntfy ");
+    const log = [...ctx.lines, ...device.lines].join("\n");
+    for (const secret of ["mein-thema", "tk-geheim"]) expect(log).not.toContain(secret);
+  });
+});

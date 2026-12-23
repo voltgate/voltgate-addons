@@ -1,5 +1,6 @@
 // Verteilt Ereignisse an die Kanäle: Filter pro Kanal, Ruhezeit und Sprache aus den Addon-Settings.
 // Titel und Text übersetzt der Core (`ctx.translate`), damit auch Texte anderer Addons passen.
+// Im Log nie Titel, Text, Adresse, Topic, Token oder Chat-ID, nur Ereignis und Kanaltyp
 import type {
   AddonContext,
   DeviceContext,
@@ -12,6 +13,7 @@ import { isQuiet, toggleOf, wants } from "./filter.js";
 
 interface Channel {
   device: DeviceContext;
+  type: ChannelType;
   config: SettingValues;
   send: Sender;
 }
@@ -22,7 +24,7 @@ export class Notifier {
   constructor(private readonly ctx: AddonContext) {}
 
   register(device: DeviceContext, type: ChannelType, config: SettingValues): void {
-    this.channels.set(device.id, { device, config, send: senderFor(type, config) });
+    this.channels.set(device.id, { device, type, config, send: senderFor(type, config) });
   }
 
   unregister(id: string): void {
@@ -32,7 +34,10 @@ export class Notifier {
   /** Fehlergrenze je Ereignis: Fehler eines Kanals meldet der Kanal (Status und Log) */
   async dispatch(event: VoltgateEvent): Promise<void> {
     const targets = [...this.channels.values()].filter((c) => wants(c.config, event.event));
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      this.ctx.logger.debug("notification not wanted", { event: event.event });
+      return;
+    }
     if (await this.quiet()) {
       this.ctx.logger.info("notification dropped (quiet hours)", { event: event.event });
       return;
@@ -72,9 +77,13 @@ export class Notifier {
 }
 
 async function deliver(channel: Channel, notification: Notification): Promise<void> {
+  const { device } = channel;
+  const started = device.clock.now();
   try {
     await channel.send(notification);
-    channel.device.status("ok");
+    const fields = { event: notification.event, channel: channel.type };
+    device.logger.debug("notification sent", { ...fields, ms: device.clock.now() - started });
+    device.status("ok");
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     channel.device.logger.warn("notification failed", { event: notification.event, error });

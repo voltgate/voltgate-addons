@@ -142,6 +142,8 @@ export interface FakeBridgeState extends MeterValues {
   password: string;
   /** Mit `true` hat jeder Rahmen eine falsche CRC */
   corrupt: boolean;
+  /** Mit `true` steht vor dem gültigen Rahmen einer mit falscher CRC */
+  brokenFirst: boolean;
   /** Neuere Firmware: nur `/node_data.json` */
   nodeData: boolean;
   /** Pulse ohne Verbindung: jeder Pfad liefert 404 */
@@ -163,7 +165,8 @@ export interface FakeBridge {
 export async function startFakeBridge(init: Partial<FakeBridgeState> = {}): Promise<FakeBridge> {
   const state: FakeBridgeState = {
     ...{ password: "AD56-54BA", energyImport: 12_345_678.9, energyExport: 1_234.5, power: 420 },
-    ...{ corrupt: false, nodeData: false, offline: false, frozen: false, telegrams: 0 },
+    ...{ corrupt: false, brokenFirst: false, nodeData: false, offline: false, frozen: false },
+    telegrams: 0,
     requests: [],
     ...init,
   };
@@ -187,6 +190,8 @@ function bridge(state: FakeBridgeState, req: IncomingMessage, res: ServerRespons
   if (!state.frozen) state.telegrams++;
   const frame = smlFrame(state, state.telegrams);
   if (state.corrupt) frame[20] = frame[20] ^ 0xff;
+  const broken = Uint8Array.from(frame);
+  broken[20] = broken[20] ^ 0xff;
   res.writeHead(200, { "content-type": "application/octet-stream" });
-  res.end(Buffer.from(frame));
+  res.end(Buffer.concat(state.brokenFirst ? [broken, frame] : [frame]));
 }

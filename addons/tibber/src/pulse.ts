@@ -1,10 +1,13 @@
 // Gerätetyp `tibber-pulse`: Zugang über die Bridge im lokalen Netz (SML) oder die Tibber-Cloud
 // (WebSocket), Feld `connection`; beide melden das Netz als meter.power@1 (positiv = Bezug)
 import {
+  changeLog,
+  failureLog,
   polledDevice,
   type DeviceContext,
   type DeviceHandle,
   type DeviceType,
+  type FailureLog,
   type TestResult,
 } from "@voltgate/sdk/worker";
 import { NoNodeDataError, PulseBridge } from "./bridge.js";
@@ -80,12 +83,22 @@ export function measuredAt(live: LiveMeasurement): { ts: number } | undefined {
   return Number.isFinite(ts) ? { ts } : undefined;
 }
 
+/** Ab so viel Abstand zur Uhr gilt eine Messung der Cloud im Log als verspätet */
+export const LIVE_DELAY_MS = 10_000;
+
 function liveListener(ctx: DeviceContext, config: PulseCloudConfig): LiveListener {
+  const changes = changeLog(ctx.logger);
   return {
     homeId: config.homeId || undefined,
     onData: (live) => {
       // Verspätete Messungen tragen ihren Zeitpunkt, damit sie im Core nicht als aktuell gelten
-      ctx.publish("meter.power@1", meterOfLive(live), measuredAt(live));
+      const at = measuredAt(live);
+      if (at) {
+        const lagMs = ctx.clock.now() - at.ts;
+        const delayed = lagMs > LIVE_DELAY_MS;
+        changes.debug("tibber live delay", { delayed, lagMs }, { state: delayed });
+      }
+      ctx.publish("meter.power@1", meterOfLive(live), at);
       ctx.status("ok");
     },
     onError: (message) => ctx.status("error", message.slice(0, 500)),
@@ -122,8 +135,11 @@ export function pulseLocalDevice(ctx: DeviceContext, config: PulseLocalConfig): 
     nodeId: config.nodeId ?? 1,
   });
   const repeats = new RepeatWatch(ctx);
+  const changes = changeLog(ctx.logger);
   const poll = async () => {
-    const { power, energyImport, energyExport, raw } = await bridge.read();
+    const { power, energyImport, energyExport, raw, path, crcErrors } = await bridge.read();
+    changes.debug("tibber bridge path", { path });
+    changes.debug("tibber sml crc errors", { crcErrors }, { state: crcErrors > 0 });
     if (!repeats.fresh(raw)) return;
     const energies = Object.entries({ energyImport, energyExport }).filter(([, v]) => v !== null);
     ctx.publish("meter.power@1", { power, ...Object.fromEntries(energies) });
@@ -132,7 +148,7 @@ export function pulseLocalDevice(ctx: DeviceContext, config: PulseLocalConfig): 
   return polledDevice(ctx, intervalMs, poll, () => ({ test: () => testBridge(bridge) }));
 }
 
-/** Ab so langer Wiederholung desselben Telegramms gilt die Bridge als hängend (einmal geloggt) */
+/** Ab so langer Wiederholung desselben Telegramms gilt die Bridge als hängend (Beginn und Ende geloggt) */
 export const REPEAT_WARN_MS = 30_000;
 
 /**
@@ -143,29 +159,26 @@ export const REPEAT_WARN_MS = 30_000;
 export class RepeatWatch {
   private last: Uint8Array | null = null;
   private freshAt = 0;
-  private warned = false;
+  private readonly repeats: FailureLog;
 
-  constructor(private readonly ctx: DeviceContext) {}
+  constructor(private readonly ctx: DeviceContext) {
+    const resumed = "tibber bridge telegrams resumed";
+    this.repeats = failureLog(ctx.logger, "tibber bridge repeats telegram", resumed);
+  }
 
   /** `true` = neues Telegramm, melden */
   fresh(raw: Uint8Array): boolean {
     const now = this.ctx.clock.now();
+    const seconds = Math.round((now - this.freshAt) / 1000);
     if (this.last !== null && Buffer.from(raw).equals(this.last)) {
-      this.warnOnce(now);
+      if (now - this.freshAt >= REPEAT_WARN_MS)
+        this.repeats.failed("same telegram from the meter", { seconds });
       return false;
     }
-    if (this.warned) this.ctx.logger.info("tibber bridge telegrams resumed");
+    this.repeats.recovered({ seconds });
     this.last = raw;
     this.freshAt = now;
-    this.warned = false;
     return true;
-  }
-
-  private warnOnce(now: number): void {
-    const seconds = Math.round((now - this.freshAt) / 1000);
-    if (this.warned || now - this.freshAt < REPEAT_WARN_MS) return;
-    this.warned = true;
-    this.ctx.logger.warn("tibber bridge repeats telegram", { seconds });
   }
 }
 

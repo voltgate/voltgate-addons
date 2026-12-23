@@ -2,7 +2,13 @@
 // Zwischen zwei Abfragen liegt mindestens `period / (limit − 2)` (ohne Key 6 min, also höchstens
 // 10 pro Stunde); jede Fläche wird höchstens stündlich neu abgefragt, die älteste zuerst. Meldet die
 // API das Limit (Rest 0 oder HTTP 429), ruht der Scheduler bis `retry-at` bzw. einen Zeitraum lang.
-import type { Clock, Logger, TimerHandle } from "@voltgate/sdk/worker";
+import {
+  changeLog,
+  type ChangeLog,
+  type Clock,
+  type Logger,
+  type TimerHandle,
+} from "@voltgate/sdk/worker";
 import { ForecastError, type RateLimit } from "./api.js";
 
 /** Ohne Key: 3600 s / (12 − 2) */
@@ -17,6 +23,8 @@ const TICK_MS = 60_000;
 export type PlaneJob = () => Promise<RateLimit | null>;
 
 interface Entry {
+  /** Id des Geräts (Dachfläche), fürs Log */
+  id: string;
   job: PlaneJob;
   /** Frühester Zeitpunkt der nächsten Abfrage dieser Fläche */
   due: number;
@@ -28,17 +36,19 @@ export class RequestScheduler {
   private spacingMs = DEFAULT_SPACING_MS;
   private nextAllowed = 0;
   private busy = false;
+  private readonly changes: ChangeLog;
 
   constructor(
     private readonly clock: Clock,
     private readonly logger: Logger,
   ) {
     this.timer = clock.setInterval(() => void this.tick(), TICK_MS);
+    this.changes = changeLog(logger);
   }
 
   /** Neue Fläche; `due` = frühester Zeitpunkt der ersten Abfrage (Standard sofort) */
   add(id: string, job: PlaneJob, due = 0): void {
-    this.entries.set(id, { job, due });
+    this.entries.set(id, { id, job, due });
     void this.tick();
   }
 
@@ -73,6 +83,7 @@ export class RequestScheduler {
 
   /** Fehlergrenze einer Abfrage: Fehler meldet die Fläche selbst (Status), hier zählt der Takt */
   private async run(entry: Entry, now: number): Promise<void> {
+    this.logger.debug("forecast request", { plane: entry.id });
     try {
       const ratelimit = await entry.job();
       entry.due = now + REFRESH_MS;
@@ -88,6 +99,9 @@ export class RequestScheduler {
     if (!ratelimit) return;
     const spare = Math.max(1, ratelimit.limit - 2);
     this.spacingMs = Math.max(MIN_SPACING_MS, Math.ceil((ratelimit.period * 1000) / spare));
+    const { limit, remaining, period } = ratelimit;
+    const fields = { limit, remaining, period, spacingMs: this.spacingMs };
+    this.changes.debug("forecast rate limit", fields, { state: this.spacingMs });
     if (ratelimit.remaining === 0) this.pause(ratelimit, now);
   }
 

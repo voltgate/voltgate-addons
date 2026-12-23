@@ -392,3 +392,53 @@ describe("go-e: frc nach Abstecken wiederherstellen", () => {
     await handle.stop?.();
   });
 });
+
+describe("go-e: Debug-Log", () => {
+  const linesWith = (ctx: ReturnType<typeof createTestDeviceContext>, msg: string) =>
+    ctx.lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt den Status nur bei einer Änderung, ohne Messwerte", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    for (let poll = 0; poll < 3; poll++) await nextPoll(ctx);
+    expect(linesWith(ctx, "goe status")).toHaveLength(1);
+    expect(linesWith(ctx, "goe status")[0]).toMatch(/^level=debug msg="goe status" alw=\S+ car=1 /);
+    expect(linesWith(ctx, "goe status")[0]).not.toMatch(/nrg=|eto=|wh=/);
+    fake.plugIn();
+    await nextPoll(ctx);
+    await nextPoll(ctx);
+    expect(linesWith(ctx, "goe status")).toHaveLength(2);
+    await handle.stop?.();
+  });
+
+  it("loggt gesendete Werte, beim Strom mit den Grenzen", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    await handle.command?.("charger@1", "setCurrent", { current: 12 });
+    await handle.command?.("charger.phases@1", "setPhases", { phases: 1 });
+    expect(linesWith(ctx, "goe set")).toEqual([
+      'level=debug msg="goe set" amp=12 mca=6 ama=16',
+      'level=debug msg="goe set" psm=1',
+    ]);
+    await handle.stop?.();
+  });
+
+  it("loggt ein neu gemerktes frc mit Quelle", async () => {
+    const { ctx, handle, fake } = await deviceFor();
+    await handle.start?.();
+    await settle(ctx);
+    fake.plugIn();
+    await handle.command?.("charger@1", "enable", { enabled: false });
+    fake.state.frc = 2;
+    await nextPoll(ctx);
+    await nextPoll(ctx);
+    expect(linesWith(ctx, "goe force remembered")).toEqual([
+      'level=debug msg="goe force remembered" frc=1 source=command',
+      'level=debug msg="goe force remembered" frc=2 source=poll',
+    ]);
+    await handle.stop?.();
+  });
+});

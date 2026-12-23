@@ -5,6 +5,7 @@ import {
   type AddonHistory,
   type HistoryImport,
   type HistoryImportResult,
+  type Logger,
 } from "@voltgate/sdk/worker";
 import { dayEnergy, quarterEnergy, sessionOf } from "./convert.js";
 import type { EvccDb } from "./evcc-db.js";
@@ -26,6 +27,8 @@ export interface ImportOptions {
   timezone: string;
   now: () => number;
   onProgress: (done: number, total: number) => void;
+  /** Je Block eine Debug-Zeile mit Art und Zahlen */
+  logger: Logger;
 }
 
 /** Zeilen insgesamt, für den Fortschritt */
@@ -109,9 +112,20 @@ class ImportRun {
 
   private async send(batch: HistoryImport, rows: number): Promise<void> {
     const result = await this.options.history.import(batch);
+    this.logBatch(batch, rows, result);
     this.add(result);
     this.done += rows;
     this.options.onProgress(this.done, this.total);
+  }
+
+  private logBatch(batch: HistoryImport, rows: number, result: HistoryImportResult): void {
+    const kind = Object.keys(batch).join(",");
+    const { written, skipped } = result;
+    const skippedRows = skipped.quarters + skipped.days + skipped.sessions;
+    this.options.logger.debug("evcc import batch", {
+      ...{ kind, rows, quarters: written.quarters, days: written.days },
+      ...{ sessions: written.sessions, skipped: skippedRows },
+    });
   }
 
   private add({ written, skipped }: HistoryImportResult): void {

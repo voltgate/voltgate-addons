@@ -113,3 +113,39 @@ describe("evcc-import im Worker-Harness", () => {
     expect((await h.request("POST", "/preview", { mapping: "x" })).status).toBe(422);
   });
 });
+
+describe("evcc-import: Debug-Log", () => {
+  const linesOf = (h: WorkerHarness, msg: string) =>
+    h.logs.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt die geprüfte Datei und jeden Block, nie den Dateinamen", async () => {
+    const h = await createWorkerHarness(ADDON, { logLevel: "debug" });
+    harness = h;
+    await h.upload(FIXTURE, "familie-muster-evcc.db");
+    const ready = await until(h, (s) => s.phase === "ready");
+    await h.request("POST", "/import", { mapping: suggestMapping(ready.sources, NODES) });
+    await until(h, (s) => s.phase === "done");
+    expect(linesOf(h, "evcc file checked")).toHaveLength(1);
+    expect(linesOf(h, "evcc file checked")[0]).toMatch(/ sources=\d+ size=\d+/);
+    const batches = linesOf(h, "evcc import batch");
+    expect(batches.some((line) => / kind=quarters rows=\d+ quarters=\d+ days=0 /.test(line))).toBe(
+      true,
+    );
+    expect(batches.some((line) => line.includes(" kind=days "))).toBe(true);
+    expect(batches.some((line) => / kind=sessions rows=2 .* sessions=2 skipped=0/.test(line))).toBe(
+      true,
+    );
+    expect(h.logs.join("\n")).not.toContain("familie-muster");
+  });
+
+  it("loggt eine abgelehnte Datei mit Grund", async () => {
+    const h = await createWorkerHarness(ADDON);
+    harness = h;
+    const file = join(h.dataDir, "kaputt.db");
+    await writeFile(file, "kein sqlite ".repeat(100));
+    await h.upload(file, "evcc.db");
+    await until(h, (s) => s.phase === "error");
+    expect(linesOf(h, "evcc file rejected")).toHaveLength(1);
+    expect(linesOf(h, "evcc file rejected")[0]).toContain("reason=evcc-import.error.notSqlite");
+  });
+});

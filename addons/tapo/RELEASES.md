@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, mit welchem Protokoll (KLAP
+  oder TPAP) sich voltgate an der Steckdose anmeldet und warum, wann die Steckdose eine Sitzung
+  ablehnt und woher die Leistung kommt. E-Mail und Passwort stehen nie im Log
+- Log: Das Ende einer Schutzabschaltung (Überlast, Übertemperatur) steht jetzt im Log („tapo
+  protection cleared“)
+- Braucht voltgate 0.20.0
+
 ## 1.3.0 (2026-12-22)
 
 - Steckdosen, die ihre Leistung nicht im Energiebericht liefern (z. B. P304M), melden sie jetzt

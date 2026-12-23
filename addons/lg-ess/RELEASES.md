@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, wann sich voltgate am
+  Speicher anmeldet, welche Einstellungen der Batterie es liest und schreibt und wie es einen Modus
+  umsetzt (direkt schreiben oder erst die Batterie aufwecken). Jeder Zustand steht nur einmal im
+  Log, nicht bei jeder Abfrage
+- Braucht voltgate 0.20.0
+
 ## 2.2.0 (2026-12-22)
 
 - Der Mindest-Ladestand muss unter dem Ziel-Ladestand liegen. „Verbindung testen“ weist eine

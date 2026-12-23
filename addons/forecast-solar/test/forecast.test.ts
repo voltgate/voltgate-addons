@@ -314,3 +314,76 @@ describe("Forecast.Solar: Summe über die Flächen (Karte)", () => {
     expect(forecast).toEqual({ slots: [{ start: 0, end: H, value: 1400 }], remainingToday: 4000 });
   });
 });
+
+describe("Forecast.Solar: Debug-Log", () => {
+  const linesOf = (lines: string[], msg: string) =>
+    lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt jede Anfrage mit der Fläche und das Ratelimit nur beim Wechsel", async () => {
+    const clock = new FakeClock(NOW);
+    const { logger, lines } = createTestLogger();
+    const s = new RequestScheduler(clock, logger);
+    cleanups.push(() => s.stop());
+    let limit = LIMIT;
+    s.add("sued", async () => limit);
+    s.add("west", async () => limit);
+    await flushPromises();
+    await clock.advanceAsync(2 * H);
+    limit = { ...LIMIT, limit: 60, remaining: 50 };
+    await clock.advanceAsync(H);
+    expect(linesOf(lines, "forecast request").slice(0, 2)).toEqual([
+      'level=debug msg="forecast request" plane=sued',
+      'level=debug msg="forecast request" plane=west',
+    ]);
+    expect(linesOf(lines, "forecast rate limit")).toEqual([
+      'level=debug msg="forecast rate limit" limit=12 remaining=10 period=3600 spacingMs=360000',
+      'level=debug msg="forecast rate limit" limit=60 remaining=50 period=3600 spacingMs=62069',
+    ]);
+  });
+
+  it("loggt geladene Prognose, Fehler und Ende ohne Key, Koordinaten und Ort", async () => {
+    const { fake, ctx, clock, handle } = await plane({ apiKey: "geheim-key" });
+    await handle.start?.();
+    await until(() => ctx.published.length > 0);
+    fake.state.failure = { status: 400, code: 601, text: PVGIS_TEXT };
+    await clock.advanceAsync(H);
+    await until(() => ctx.statuses.at(-1)?.state === "error");
+    delete fake.state.failure;
+    await clock.advanceAsync(16 * 60_000);
+    await until(() => ctx.statuses.at(-1)?.state === "ok");
+    expect(linesOf(ctx.lines, "forecast loaded")).toEqual([
+      'level=debug msg="forecast loaded" slots=48',
+      'level=debug msg="forecast loaded" slots=48',
+    ]);
+    expect(linesOf(ctx.lines, "forecast failed")).toHaveLength(1);
+    expect(linesOf(ctx.lines, "forecast failed")[0]).toMatch(/^level=warn /);
+    expect(linesOf(ctx.lines, "forecast reachable again")).toEqual([
+      'level=info msg="forecast reachable again" failures=1',
+    ]);
+    const log = ctx.lines.join("\n");
+    for (const secret of ["geheim-key", "52.52", "13.405", "Berlin"])
+      expect(log).not.toContain(secret);
+  });
+
+  it("loggt übernommene und verworfene Stände", async () => {
+    const { fake, ctx, clock, handle } = await plane({});
+    await handle.start?.();
+    await until(() => ctx.kvData.has(`${CACHE_PREFIX}sued`));
+    await handle.stop?.();
+    await clock.advanceAsync(23 * 60_000);
+    const s = scheduler(clock);
+    const again = planeDevice(ctx, { kwp: 5, apiUrl: fake.url }, () => s);
+    cleanups.push(() => void again.stop?.());
+    await again.start?.();
+    await again.stop?.();
+    const changed = planeDevice(ctx, { kwp: 6, apiUrl: fake.url }, () => s);
+    cleanups.push(() => void changed.stop?.());
+    await changed.start?.();
+    expect(linesOf(ctx.lines, "forecast cache restored")).toEqual([
+      'level=debug msg="forecast cache restored" ageMin=23',
+    ]);
+    expect(linesOf(ctx.lines, "forecast cache discarded")).toEqual([
+      'level=debug msg="forecast cache discarded" reason=source',
+    ]);
+  });
+});

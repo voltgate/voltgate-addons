@@ -2,6 +2,7 @@
 // Übernommen aus evcc-addon-switches-tapo (src/server/tapo/client.ts); angepasst: Sitzung über
 // `openSession` (Protokollwahl), Zeit über die Core-Uhr, Geräteangaben für „Verbindung testen“,
 // MAC als Kennung und Schutzabschaltungen aus `get_device_info`
+import { changeLog, type ChangeLog, type Logger } from "@voltgate/sdk/worker";
 import { errorMessage, isRecord, TapoTransportError } from "./errors.js";
 import { openSession } from "./protocol.js";
 import type { ProtocolName, SessionOptions, TapoSession } from "./session.js";
@@ -64,6 +65,8 @@ export interface TapoClientOptions extends Omit<SessionOptions, "timeoutMs"> {
   onProtocol?: (protocol: ProtocolName) => void;
   /** Nach jeder erfolgreichen Anmeldung, auch bei unverändertem Protokoll */
   onLogin?: () => void;
+  /** Debug-Zeilen zu Sitzung und Messung; ohne nichts */
+  logger?: Logger;
 }
 
 const TIMEOUT_MS = 5000;
@@ -76,9 +79,11 @@ export class TapoClient {
   private session: TapoSession | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private protocolName: ProtocolName | undefined;
+  private readonly changes: ChangeLog | null;
 
   constructor(private readonly opts: TapoClientOptions) {
     this.protocolName = opts.protocol;
+    this.changes = opts.logger ? changeLog(opts.logger) : null;
   }
 
   /** Protokoll der aktuellen bzw. letzten Sitzung */
@@ -127,8 +132,10 @@ export class TapoClient {
     const usage = await this.energyUsage();
     if (usage === null) return { power: null, hasMeter: false };
     if (typeof usage.current_power === "number") {
+      this.changes?.debug("tapo power source", { source: "get_energy_usage" });
       return { power: usage.current_power / 1000, hasMeter: true };
     }
+    this.changes?.debug("tapo power source", { source: "get_current_power" });
     return { power: await this.currentPower(), hasMeter: true };
   }
 
@@ -160,6 +167,8 @@ export class TapoClient {
       return await this.attempt(method, params);
     } catch (err) {
       if (!isSessionError(err)) throw err;
+      const code = err instanceof TapoStatusError ? err.code : 403;
+      this.opts.logger?.debug("tapo session rejected", { method, code });
       this.session = null;
     }
     return this.attempt(method, params);
@@ -183,7 +192,7 @@ export class TapoClient {
     if (this.session && !this.session.expired) return this.session;
     this.session = null;
     const options = { ...this.opts, timeoutMs: this.opts.timeoutMs ?? TIMEOUT_MS };
-    const session = await openSession(options, this.protocolName);
+    const session = await openSession(options, this.protocolName, this.opts.logger);
     if (session.protocol !== this.protocolName) this.opts.onProtocol?.(session.protocol);
     this.protocolName = session.protocol;
     this.session = session;

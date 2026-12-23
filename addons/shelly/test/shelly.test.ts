@@ -392,3 +392,77 @@ describe("Umrechnungen", () => {
     expect(baseUrl({ host: "192.168.1.5", port: 80 })).toBe("http://192.168.1.5");
   });
 });
+
+describe("Shelly: Debug-Log", () => {
+  const linesOf = (ctx: ReturnType<typeof createTestDeviceContext>, msg: string) =>
+    ctx.lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it("loggt Gerät, Digest-Challenge und Erkennung, nie das Passwort", async () => {
+    const { ctx, handle } = await deviceFor(
+      { gen: 2, password: "geheim-123" },
+      { password: "geheim-123" },
+    );
+    await handle.start?.();
+    await settle(ctx);
+    await handle.test?.();
+    await handle.test?.();
+    expect(linesOf(ctx, "shelly digest challenge")).toEqual([
+      'level=debug msg="shelly digest challenge" method=Shelly.GetStatus',
+    ]);
+    expect(linesOf(ctx, "shelly device")).toHaveLength(1);
+    expect(linesOf(ctx, "shelly device")[0]).toMatch(
+      /^level=debug msg="shelly device" gen=2 app=\S+ fw=\S+ auth=true$/,
+    );
+    expect(linesOf(ctx, "shelly detected")).toEqual([
+      'level=debug msg="shelly detected" gen=2 channel=0 channels=1 provides=switch@1,meter.power@1',
+      'level=debug msg="shelly detected" gen=2 channel=0 channels=1 provides=switch@1,meter.power@1',
+    ]);
+    expect(ctx.lines.join("\n")).not.toContain("geheim-123");
+    await handle.stop?.();
+  });
+
+  it("loggt einen Kanal, den es nicht gibt", async () => {
+    const { ctx, handle } = await deviceFor({ gen: 2 }, { channel: 3 });
+    await handle.test?.();
+    expect(linesOf(ctx, "shelly detected")).toEqual([
+      'level=debug msg="shelly detected" gen=2 channel=3 error=channel',
+    ]);
+  });
+
+  it("loggt die Standby-Unterdrückung nur, wenn sie beginnt oder endet", async () => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2, load: 1.5 }, { standbyPower: 3 });
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("switch@1", "set", { on: true });
+    fake.state.load = 1.8;
+    await handle.command?.("switch@1", "set", { on: true });
+    fake.state.load = 40;
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(linesOf(ctx, "shelly standby")).toEqual([
+      'level=debug msg="shelly standby" suppressed=false power=0 standby=3',
+      'level=debug msg="shelly standby" suppressed=true power=1.5 standby=3',
+      'level=debug msg="shelly standby" suppressed=false power=40 standby=3',
+    ]);
+    await handle.stop?.();
+  });
+
+  it("loggt Beginn, andere Werte und Ende einer Schutzabschaltung", async () => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2 });
+    fake.state.errors = ["overpower"];
+    await handle.start?.();
+    await settle(ctx);
+    // Befehl mit Abfrage danach (`refresh`); die Abfrage scheitert an der Schutzabschaltung
+    await handle.command?.("switch@1", "set", { on: true });
+    fake.state.errors = ["overpower", "overtemp"];
+    await handle.command?.("switch@1", "set", { on: false });
+    fake.state.errors = [];
+    await handle.command?.("switch@1", "set", { on: false });
+    expect(linesOf(ctx, "shelly protection").map((line) => line.split(" ")[0])).toEqual([
+      "level=warn",
+      "level=debug",
+    ]);
+    expect(linesOf(ctx, "shelly protection cleared")).toHaveLength(1);
+    expect(linesOf(ctx, "shelly protection cleared")[0]).toMatch(/^level=info .* failures=\d+$/);
+    await handle.stop?.();
+  });
+});

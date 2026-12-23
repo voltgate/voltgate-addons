@@ -287,3 +287,68 @@ describe("Kennung und Schutzabschaltung", () => {
     expect(await handle.test?.()).toMatchObject({ ok: true, identity: "aabbccddeeff" });
   });
 });
+
+describe("Tapo: Debug-Log", () => {
+  const linesOf = (ctx: Ctx, msg: string) =>
+    ctx.lines.filter((line) => line.includes(`msg="${msg}"`));
+
+  it.each([
+    ["KLAP", undefined, "klap"],
+    ["TPAP", undefined, "tpap-after-403"],
+    ["TPAP", "TPAP", "stored"],
+    ["KLAP", "KLAP", "stored"],
+  ] as const)("%s mit gespeichertem %s: Sitzung mit Grund %s", async (protocol, stored, reason) => {
+    const ctx = createTestDeviceContext({ id: "keller", provides: BOTH });
+    if (stored) ctx.kvData.set(protocolKey("keller"), stored);
+    const { handle } = await plugFor({ protocol }, ctx);
+    await handle.start?.();
+    await settle(ctx);
+    expect(linesOf(ctx, "tapo session opened")).toEqual([
+      `level=debug msg="tapo session opened" protocol=${protocol} reason=${reason}`,
+    ]);
+    await handle.stop?.();
+  });
+
+  it("loggt eine abgelehnte Sitzung, die Quelle der Leistung nur beim Wechsel, nie Zugangsdaten", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "TPAP" });
+    await handle.start?.();
+    await settle(ctx);
+    await handle.command?.("switch@1", "set", { on: true });
+    fake.state.dropSessions();
+    await handle.command?.("switch@1", "set", { on: false });
+    fake.state.energyPower = false;
+    await handle.command?.("switch@1", "set", { on: true });
+    await handle.command?.("switch@1", "set", { on: true });
+    expect(linesOf(ctx, "tapo session rejected")).toHaveLength(1);
+    expect(linesOf(ctx, "tapo session rejected")[0]).toMatch(
+      /^level=debug msg="tapo session rejected" method=set_device_info code=-?\d+$/,
+    );
+    expect(linesOf(ctx, "tapo session opened")).toHaveLength(2);
+    expect(linesOf(ctx, "tapo power source")).toEqual([
+      'level=debug msg="tapo power source" source=get_energy_usage',
+      'level=debug msg="tapo power source" source=get_current_power',
+    ]);
+    const log = ctx.lines.join("\n");
+    expect(log).not.toContain("user@example.com");
+    expect(log).not.toContain("geheim");
+    await handle.stop?.();
+  });
+
+  it("loggt Beginn, andere Werte und Ende einer Schutzabschaltung", async () => {
+    const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
+    fake.state.info = { overheated: true };
+    await handle.start?.();
+    await settle(ctx);
+    fake.state.info = { overheated: true, overcurrent_status: "lifted" };
+    await handle.command?.("switch@1", "set", { on: false });
+    fake.state.info = {};
+    await handle.command?.("switch@1", "set", { on: false });
+    expect(linesOf(ctx, "tapo protection").map((line) => line.split(" ")[0])).toEqual([
+      "level=warn",
+      "level=debug",
+    ]);
+    expect(linesOf(ctx, "tapo protection cleared")).toHaveLength(1);
+    expect(linesOf(ctx, "tapo protection cleared")[0]).toMatch(/^level=info .* failures=\d+$/);
+    await handle.stop?.();
+  });
+});

@@ -141,6 +141,8 @@ export class LiveConnection {
 
   private open(url: string): void {
     this.connects++;
+    // Nie URL, Token oder Home-ID loggen
+    this.deps.logger.debug("tibber live connecting", { connects: this.connects });
     const headers = { "user-agent": USER_AGENT };
     const socket = new Socket(url, { protocols: [PROTOCOL], headers });
     this.socket = socket;
@@ -153,7 +155,10 @@ export class LiveConnection {
   private receive(text: string): void {
     this.watch();
     const message = parse(text);
-    if (message.type === "connection_ack") return this.subscribeAll();
+    if (message.type === "connection_ack") {
+      this.deps.logger.debug("tibber live subscribed", { listeners: this.listeners.size });
+      return this.subscribeAll();
+    }
     if (message.type === "ping") return this.send({ type: "pong" });
     const listener = typeof message.id === "string" ? this.listeners.get(message.id) : undefined;
     if (!listener) return;
@@ -206,7 +211,10 @@ export class LiveConnection {
   private watch(): void {
     this.silence?.cancel();
     const socket = this.socket;
-    this.silence = this.deps.clock.setTimeout(() => socket?.close(4000, "silence"), SILENCE_MS);
+    this.silence = this.deps.clock.setTimeout(() => {
+      this.deps.logger.debug("tibber live silent", { seconds: SILENCE_MS / 1000 });
+      socket?.close(4000, "silence");
+    }, SILENCE_MS);
   }
 
   private send(message: Record<string, unknown>): void {

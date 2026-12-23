@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welches Gerät voltgate
+  erkennt (Generation, Firmware, Kanäle), wann es sich neu anmeldet und wann eine Leistung unter der
+  Standby-Schwelle als 0 W zählt. Jeder Zustand steht nur einmal im Log, wenn er sich ändert
+- Log: Das Ende einer Schutzabschaltung (Überlast, Übertemperatur) steht jetzt im Log („shelly
+  protection cleared“)
+- Braucht voltgate 0.20.0
+
 ## 2.1.0 (2026-12-22)
 
 - Unvollständige Antworten des Shelly (Schaltzustand fehlt, eine Phase des 3EM ungültig oder ohne

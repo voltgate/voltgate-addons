@@ -47,6 +47,8 @@ export interface FakeEss {
   grid(): number;
   /** Macht den aktuellen `auth_key` ungültig (nächste Anfrage → 405) */
   expireSession(): void;
+  /** Alle ausgegebenen `auth_key` (für Tests, dass keiner im Log steht) */
+  authKeys: string[];
   close(): Promise<void>;
 }
 
@@ -75,6 +77,7 @@ export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
     ...{ host: "127.0.0.1", port, password, state },
     grid: () => ess.grid(),
     expireSession: () => (ess.authKey = null),
+    authKeys: ess.issued,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();
@@ -85,6 +88,7 @@ export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
 
 class Ess {
   authKey: string | null = null;
+  readonly issued: string[] = [];
 
   constructor(
     readonly options: FakeEssOptions,
@@ -110,6 +114,7 @@ class Ess {
     this.state.logins++;
     if (body.password !== this.password) return [200, { status: "password mismatched" }];
     this.authKey = randomBytes(8).toString("hex");
+    this.issued.push(this.authKey);
     return [200, { status: "success", auth_key: this.authKey }];
   }
 

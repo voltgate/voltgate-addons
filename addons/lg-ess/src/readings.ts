@@ -54,6 +54,26 @@ export function parseHome(model: EssModel, body: unknown): EssReading {
   };
 }
 
+/**
+ * Richtungsfelder (`direction.*`) fürs Log, z. B. `is_grid_selling_` → `isGridSelling`; leer, wenn
+ * die Antwort keine hat
+ */
+export function directionOf(body: unknown): Record<string, string | number> {
+  const direction = (body as Section | null)?.direction;
+  if (typeof direction !== "object" || direction === null) return {};
+  const fields: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(direction as Section)) {
+    if (typeof value === "string" || typeof value === "number") fields[camelCase(key)] = value;
+  }
+  return fields;
+}
+
+function camelCase(key: string): string {
+  return key
+    .replace(/_+$/, "")
+    .replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
+}
+
 /** Build-Nummer aus `pms_version` (die vier Ziffern nach dem letzten Punkt) */
 export function firmwareBuild(pmsVersion: string): number | null {
   const match = /\.(\d{4})$/.exec(pmsVersion.trim());

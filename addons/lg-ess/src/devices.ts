@@ -2,7 +2,9 @@
 // battery@1 und battery.control@1, soweit der Test sie erkannt hat) und `lg-ess-grid` (Netz als
 // meter.power@1). Ein ESS steht damit an drei Knoten (Erzeuger, Speicher, Netz)
 import {
+  changeLog,
   polledDevice,
+  type ChangeLog,
   type DeviceContext,
   type DeviceHandle,
   type DeviceType,
@@ -23,6 +25,7 @@ import { EssError } from "./http.js";
 import {
   CONTROL_MIN_BUILD,
   detectModel,
+  directionOf,
   firmwareBuild,
   parseHome,
   pmsVersionOf,
@@ -55,7 +58,10 @@ function lease(ctx: DeviceContext, config: EssConfig) {
   const { host, password } = config;
   const insecureTls = config.insecureTls ?? true;
   const now = () => ctx.clock.now();
-  return acquireConnection({ host, port: config.port ?? 443, password, insecureTls, now });
+  // Eine Verbindung für mehrere Geräte: Logger des Addons mit dem ESS statt des Geräts
+  const logger = ctx.addon.logger.child({ ess: host });
+  const port = config.port ?? 443;
+  return acquireConnection({ host, port, password, insecureTls, now, logger });
 }
 
 function intervalOf(config: EssConfig): number {
@@ -119,6 +125,7 @@ class EssBattery {
   private settings: { at: number; value: BatterySettings } | null = null;
   private readonly limits: SocLimits;
   private readonly control: BatteryControl;
+  private readonly changes: ChangeLog;
 
   constructor(
     private readonly ctx: DeviceContext,
@@ -126,6 +133,7 @@ class EssBattery {
     config: EssConfig,
   ) {
     this.limits = limitsOf(config);
+    this.changes = changeLog(ctx.logger);
     this.control = new BatteryControl(
       {
         ...{ clock: ctx.clock, logger: ctx.logger, kv: ctx.addon.kv, key: wakeKey(ctx.id) },
@@ -151,7 +159,9 @@ class EssBattery {
   async poll(): Promise<void> {
     this.controllable ??= await this.detectControl();
     const body = await this.connection.home();
-    const reading = parseHome(detectModel(body), body);
+    const model = detectModel(body);
+    this.changes.debug("lg ess model", { model, ...directionOf(body) }, { state: model });
+    const reading = parseHome(model, body);
     this.soc = reading.soc;
     this.ctx.publish("meter.power@1", { power: reading.pv });
     this.ctx.publish("battery@1", { soc: reading.soc, power: reading.battery });
@@ -193,6 +203,8 @@ class EssBattery {
   private async readSettings(): Promise<BatterySettings> {
     const value = await this.connection.readBatterySettings();
     this.settings = { at: this.ctx.clock.now(), value };
+    const mode = modeOf(value, this.limits);
+    this.changes.debug("lg battery settings", { ...value, mode });
     return value;
   }
 

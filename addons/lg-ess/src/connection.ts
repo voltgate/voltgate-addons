@@ -1,5 +1,6 @@
 // Eine Verbindung je ESS (Host, Port, Passwort) für alle Geräte des Addons: PV/Batterie und
 // Netzzähler teilen sich Anmeldung und Abfrage, damit sie sich nicht gegenseitig abmelden
+import type { Logger } from "@voltgate/sdk/worker";
 import type { BatteryTarget } from "./control.js";
 import { EssError, EssHttp } from "./http.js";
 import { parseBatterySettings, type BatterySettings } from "./readings.js";
@@ -11,6 +12,8 @@ export interface EssConnectionOptions {
   password: string;
   insecureTls: boolean;
   now: () => number;
+  /** Logger der Verbindung (`ess=<host>`), geteilt von allen Geräten des ESS */
+  logger: Logger;
 }
 
 const BATT_PATH = "/v1/user/setting/batt";
@@ -26,7 +29,7 @@ export class EssConnection {
 
   constructor(private readonly opts: EssConnectionOptions) {
     this.http = new EssHttp(opts);
-    this.session = new EssSession(this.http, opts.password, opts.now);
+    this.session = new EssSession(this.http, opts);
   }
 
   /** `POST /v1/user/essinfo/home`; gleichzeitige und kurz aufeinanderfolgende Abfragen teilen sich eine */
@@ -60,10 +63,10 @@ export class EssConnection {
       autocharge: autocharge ? "1" : "0",
     };
     const answer = (await this.session.call("PUT", BATT_PATH, body)) as { status?: unknown } | null;
-    if (answer?.status !== "success") {
-      const status = typeof answer?.status === "string" ? answer.status : "no status";
+    const status = typeof answer?.status === "string" ? answer.status : "no status";
+    this.opts.logger.debug("lg battery write", { backupSoc, autocharge, status });
+    if (status !== "success")
       throw new EssError("control", `backup_soc ${backupSoc} rejected (${status})`);
-    }
     this.latest = null;
   }
 
@@ -76,6 +79,7 @@ const shared = new Map<string, { connection: EssConnection; users: number }>();
 
 /** Gemeinsame Verbindung ausleihen; `release` schließt sie mit dem letzten Gerät */
 export function acquireConnection(opts: EssConnectionOptions) {
+  // Ohne Logger im Schlüssel: Die Verbindung loggt mit dem Logger des ersten Geräts
   const key = [opts.host, opts.port, opts.password, opts.insecureTls].join("\u0000");
   const entry = shared.get(key) ?? { connection: new EssConnection(opts), users: 0 };
   entry.users++;

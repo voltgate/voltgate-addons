@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- Log: Beim Log-Level „Debug“ steht im Log, wie viele Quellen die hochgeladene Datei hat und wie
+  viele Zeilen jeder Block des Imports geschrieben bzw. übersprungen hat. Eine abgelehnte Datei
+  steht mit Grund im Log. Der Dateiname steht nie im Log
+- Braucht voltgate 0.20.0
+
 ## 1.0.3 (2026-12-21)
 
 - Die Seite verlinkt die Checkliste für den Umstieg von evcc zu voltgate (Schritt für Schritt mit Schattenbetrieb). Die Übersicht von voltgate zeigt den Link nicht mehr.

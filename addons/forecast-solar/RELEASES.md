@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, wann voltgate welche
+  Dachfläche abfragt, welches Abfragelimit Forecast.Solar meldet (nur wenn es sich ändert) und ob
+  nach einem Neustart der gespeicherte Stand übernommen wurde. Standort, Ort und API-Key stehen nie
+  im Log, auch nicht in Fehlermeldungen
+- Braucht voltgate 0.20.0
+
 ## 1.3.0 (2026-12-22)
 
 - Fährst du in der Karte „PV-Prognose“ mit der Maus über das Diagramm, zeigt die Leiste statt der Werte für heute die Prognose und die Ist-Erzeugung zu dieser Uhrzeit

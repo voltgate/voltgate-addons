@@ -1,7 +1,7 @@
 import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACKOFF_MAX_MS, liveConnectionOf, nextBackoff } from "../src/live.js";
+import { BACKOFF_MAX_MS, liveConnectionOf, nextBackoff, SILENCE_MS } from "../src/live.js";
 import { localHour, nextPollMs, parsePrices, selectHome, type TibberHome } from "../src/prices.js";
 import {
   measuredAt,
@@ -23,6 +23,13 @@ const HOUR = 3_600_000;
 const QUARTER = 900_000;
 const fakes: { close(): Promise<void> }[] = [];
 const handles: DeviceHandle[] = [];
+
+type Ctx = ReturnType<typeof createTestDeviceContext>;
+
+/** Zeilen einer Meldung */
+function linesOf(ctx: Ctx, msg: string): string[] {
+  return ctx.lines.filter((line) => line.includes(`msg="${msg}"`));
+}
 
 afterEach(async () => {
   for (const handle of handles.splice(0)) await handle.stop?.();
@@ -344,6 +351,98 @@ describe("Tibber Pulse (lokal)", () => {
     await nextPoll(ctx, clock);
     await nextPoll(ctx, clock);
     expect(ctx.lines.filter((line) => line.includes("telegrams resumed"))).toHaveLength(1);
+    expect(linesOf(ctx, "tibber bridge telegrams resumed")[0]).toMatch(
+      /^level=info msg="tibber bridge telegrams resumed" seconds=\d+ failures=\d+$/,
+    );
     expect(ctx.published).toHaveLength(3);
+  });
+
+  it("loggt Pfad und CRC-Fehler der Bridge nur beim Wechsel", async () => {
+    const bridge = await startFakeBridge({ nodeData: true });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    await nextPoll(ctx, clock);
+    bridge.state.brokenFirst = true;
+    await nextPoll(ctx, clock);
+    await nextPoll(ctx, clock);
+    bridge.state.brokenFirst = false;
+    await nextPoll(ctx, clock);
+    expect(linesOf(ctx, "tibber bridge path")).toEqual([
+      'level=debug msg="tibber bridge path" path=/node_data.json',
+    ]);
+    expect(linesOf(ctx, "tibber sml crc errors")).toEqual([
+      'level=debug msg="tibber sml crc errors" crcErrors=0',
+      'level=debug msg="tibber sml crc errors" crcErrors=1',
+      'level=debug msg="tibber sml crc errors" crcErrors=0',
+    ]);
+    expect(ctx.lines.join("\n")).not.toContain(bridge.state.password);
+  });
+});
+
+describe("Tibber: Debug-Log", () => {
+  it("loggt Aufbau, Abo, Stille und Verzug der Live-Verbindung ohne Token und Home-ID", async () => {
+    const fake = await startFakeTibber();
+    fakes.push(fake);
+    const clock = new FakeClock();
+    const ctx = createTestDeviceContext({ id: "pulse", clock });
+    const handle = pulseCloudDevice(ctx, { token: fake.state.token, apiUrl: fake.url });
+    handles.push(handle);
+    await handle.start?.();
+    await until(() => fake.subscriptions().length === 1);
+    fake.push({ power: 1, timestamp: new Date(clock.now() - 40_000).toISOString() });
+    fake.push({ power: 2, timestamp: new Date(clock.now()).toISOString() });
+    fake.push({ power: 3, timestamp: new Date(clock.now()).toISOString() });
+    await until(() => ctx.published.length === 3);
+    clock.advance(SILENCE_MS);
+    await until(() => linesOf(ctx, "tibber live connection failed").length === 1);
+    expect(linesOf(ctx, "tibber live connecting")).toEqual([
+      'level=debug msg="tibber live connecting" connects=1',
+    ]);
+    expect(linesOf(ctx, "tibber live subscribed")).toEqual([
+      'level=debug msg="tibber live subscribed" listeners=1',
+    ]);
+    expect(linesOf(ctx, "tibber live delay")).toEqual([
+      'level=debug msg="tibber live delay" delayed=true lagMs=40000',
+      'level=debug msg="tibber live delay" delayed=false lagMs=0',
+    ]);
+    expect(linesOf(ctx, "tibber live silent")).toEqual([
+      'level=debug msg="tibber live silent" seconds=90',
+    ]);
+    const log = ctx.lines.join("\n");
+    expect(log).not.toContain(fake.state.token);
+    expect(log).not.toContain(fake.state.homeId);
+  });
+
+  it("loggt geladene Preise nur bei neuen Preisen und das Ende eines Fehlers", async () => {
+    const today = berlinDay("2026-01-01", ["+01:00", "+01:00"], null, 96);
+    const fake = await startFakeTibber({ today });
+    fakes.push(fake);
+    const clock = new FakeClock(Date.parse("2026-01-01T10:00:00+01:00"));
+    const ctx = createTestDeviceContext({ clock });
+    const handle = tariffDevice(ctx, { token: "secret-token", apiUrl: fake.url });
+    handles.push(handle);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    clock.advance(HOUR);
+    await until(() => ctx.statuses.length === 2);
+    fake.state.token = "rotated";
+    clock.advance(HOUR);
+    await until(() => ctx.statuses.length === 3);
+    fake.state.token = "secret-token";
+    clock.advance(5 * 60_000);
+    await until(() => ctx.statuses.length === 4);
+    expect(ctx.statuses.map((status) => status.state)).toEqual(["ok", "ok", "error", "ok"]);
+    expect(linesOf(ctx, "tibber prices loaded")).toEqual([
+      'level=debug msg="tibber prices loaded" slots=96 hasTomorrow=false nextPoll=2026-01-01T10:00:00.000Z',
+    ]);
+    expect(linesOf(ctx, "tibber prices failed")).toHaveLength(1);
+    expect(linesOf(ctx, "tibber prices failed")[0]).toMatch(/^level=warn /);
+    expect(linesOf(ctx, "tibber prices available again")).toEqual([
+      'level=info msg="tibber prices available again" failures=1',
+    ]);
+    expect(ctx.lines.join("\n")).not.toContain("secret-token");
   });
 });

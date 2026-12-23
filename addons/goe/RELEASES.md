@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+- Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welchen Zustand die Wallbox
+  meldet (Freigabe, Auto, Strom, Phasen) und welche Werte voltgate an sie sendet. Ein Zustand steht
+  nur einmal im Log, wenn er sich ändert, nicht bei jeder Abfrage
+- Braucht voltgate 0.20.0
+
 ## 1.3.0 (2026-12-22)
 
 - Pausierst du die Wallbox über voltgate (oder lädt sie auf Befehl), bleibt das nach dem Abstecken,

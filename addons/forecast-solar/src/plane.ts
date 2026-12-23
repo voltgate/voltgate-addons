@@ -6,9 +6,11 @@
 // erst eine Stunde nach ihm neu ab.
 import {
   endOfDay,
+  failureLog,
   slotEnergy,
   type DeviceContext,
   type DeviceHandle,
+  type FailureLog,
   type TestResult,
   type TimerHandle,
 } from "@voltgate/sdk/worker";
@@ -81,12 +83,14 @@ export class Plane {
   private slots: PowerSlot[] = [];
   private timezone = "UTC";
   private fetchedAt = 0;
-  private failing = false;
+  private readonly failures: FailureLog;
 
   constructor(
     private readonly ctx: DeviceContext,
     private readonly config: PlaneConfig,
-  ) {}
+  ) {
+    this.failures = failureLog(ctx.logger, "forecast failed", "forecast reachable again");
+  }
 
   /** Eine Abfrage (vom Scheduler); meldet den Status und wirft den Fehler weiter an den Scheduler */
   async refresh(): Promise<RateLimit | null> {
@@ -99,6 +103,8 @@ export class Plane {
     }
     this.slots = fetched.estimate.slots;
     this.fetchedAt = this.ctx.clock.now();
+    // Ohne `place` und URL: beide verraten den Standort
+    this.ctx.logger.debug("forecast loaded", { slots: this.slots.length });
     this.republish();
     this.ok();
     await this.save(fetched.site.source);
@@ -113,18 +119,27 @@ export class Plane {
   async restore(): Promise<number> {
     try {
       const cached = await this.ctx.addon.kv.get<CachedForecast>(this.cacheKey());
-      if (!cached || this.ctx.clock.now() - cached.fetchedAt > KEEP_MS) return 0;
+      if (!cached) return 0;
+      if (this.ctx.clock.now() - cached.fetchedAt > KEEP_MS) return this.discard("old");
       const site = await this.site();
-      if (cached.source !== site.source) return 0;
+      if (cached.source !== site.source) return this.discard("source");
       this.timezone = site.timezone;
       this.slots = cached.slots;
       this.fetchedAt = cached.fetchedAt;
+      const ageMin = Math.round((this.ctx.clock.now() - cached.fetchedAt) / 60_000);
+      this.ctx.logger.debug("forecast cache restored", { ageMin });
       this.republish();
       return cached.fetchedAt + REFRESH_MS;
     } catch (err) {
       this.ctx.logger.warn("forecast cache not restored", { error: messageOf(err) });
       return 0;
     }
+  }
+
+  /** Gespeicherter Stand passt nicht (zu alt, andere Config bzw. Standort): sofort abfragen */
+  private discard(reason: "old" | "source"): number {
+    this.ctx.logger.debug("forecast cache discarded", { reason });
+    return 0;
   }
 
   /** Letzten Stand erneut melden (`remainingToday` sinkt im Lauf des Tages) */
@@ -190,17 +205,21 @@ export class Plane {
   }
 
   private ok(): void {
-    if (this.failing) this.ctx.logger.info("forecast reachable again");
-    this.failing = false;
+    this.failures.recovered();
     this.ctx.status("ok");
   }
 
+  /** Im Log ohne Koordinaten (die API nennt sie in manchen Fehlertexten), im Status unverändert */
   private report(err: unknown): void {
     const message = messageOf(err);
-    if (!this.failing) this.ctx.logger.warn("forecast failed", { error: message });
-    this.failing = true;
+    this.failures.failed(withoutCoordinates(message));
     this.ctx.status("error", message.slice(0, 500));
   }
+}
+
+/** Dezimalzahlen wie `52.52, 13.405` in Fehlertexten der API durch `…` ersetzen */
+export function withoutCoordinates(text: string): string {
+  return text.replace(/-?\d{1,3}\.\d+/g, "…");
 }
 
 function messageOf(err: unknown): string {
