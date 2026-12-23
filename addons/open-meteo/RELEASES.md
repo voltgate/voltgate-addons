@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.0.1 (2026-12-23)
+
 - Log: Meldet Open-Meteo eine Wetterlage, die das Addon nicht kennt, steht ihr Code beim
   Log-Level „Debug“ einmal im Log
 - Braucht voltgate 0.20.0

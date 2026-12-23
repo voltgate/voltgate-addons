@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welchen Zustand die Wallbox
   meldet (Freigabe, Auto, Strom, Phasen) und welche Werte voltgate an sie sendet. Ein Zustand steht
   nur einmal im Log, wenn er sich ändert, nicht bei jeder Abfrage

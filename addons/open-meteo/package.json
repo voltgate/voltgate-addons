@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/addon-open-meteo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Open-Meteo: current weather at the location of the house (weather@1)",

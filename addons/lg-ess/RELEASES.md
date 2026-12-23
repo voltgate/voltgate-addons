@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.2.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, wann sich voltgate am
   Speicher anmeldet, welche Einstellungen der Batterie es liest und schreibt und wie es einen Modus
   umsetzt (direkt schreiben oder erst die Batterie aufwecken). Jeder Zustand steht nur einmal im

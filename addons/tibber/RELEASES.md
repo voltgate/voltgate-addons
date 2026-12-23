@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.3.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, unter welchem Pfad die Bridge
   antwortet, ob der Zähler fehlerhafte Pakete schickt, wann sich die Live-Verbindung der Cloud
   verbindet und ob ihre Messungen verspätet ankommen. Jeder Zustand steht nur einmal im Log, wenn

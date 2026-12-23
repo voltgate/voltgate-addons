@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, mit welchem Protokoll (KLAP
   oder TPAP) sich voltgate an der Steckdose anmeldet und warum, wann die Steckdose eine Sitzung
   ablehnt und woher die Leistung kommt. E-Mail und Passwort stehen nie im Log

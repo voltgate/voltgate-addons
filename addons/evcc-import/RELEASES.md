@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.0.4 (2026-12-23)
+
 - Log: Beim Log-Level „Debug“ steht im Log, wie viele Quellen die hochgeladene Datei hat und wie
   viele Zeilen jeder Block des Imports geschrieben bzw. übersprungen hat. Eine abgelehnte Datei
   steht mit Grund im Log. Der Dateiname steht nie im Log

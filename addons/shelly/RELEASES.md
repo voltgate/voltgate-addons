@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.1.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welches Gerät voltgate
   erkennt (Generation, Firmware, Kanäle), wann es sich neu anmeldet und wann eine Leistung unter der
   Standby-Schwelle als 0 W zählt. Jeder Zustand steht nur einmal im Log, wenn er sich ändert

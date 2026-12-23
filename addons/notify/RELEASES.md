@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.1.1 (2026-12-23)
+
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welches Ereignis kein Kanal
   haben wollte und welche Nachricht über welchen Kanal (ntfy, Telegram, Webhook) hinausging, mit
   Dauer. Inhalt, Thema, Chat-ID, Token und Adresse stehen nie im Log
