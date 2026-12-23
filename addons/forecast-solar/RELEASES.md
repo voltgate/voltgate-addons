@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.2 (2026-12-23)
+
 - Meldet Forecast.Solar einen Fehler mit dem Standort (zum Beispiel „No PVGIS database available
   for …“), stehen die Koordinaten weder im Log noch in der Fehlermeldung am Gerät. Bisher landeten
   sie über die Fehlermeldung am Gerät trotzdem im Log
