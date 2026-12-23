@@ -5,7 +5,7 @@
   "name": "notify.name",
   "description": "notify.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.49"
+    "voltgate": "^1.0.0-beta.56"
   },
   "categories": ["function"],
   "permissions": {

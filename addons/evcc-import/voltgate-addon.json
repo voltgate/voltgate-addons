@@ -5,7 +5,7 @@
   "name": "evcc-import.name",
   "description": "evcc-import.description",
   "engines": {
-    "voltgate": "^1.0.0-beta.22"
+    "voltgate": "^1.0.0-beta.56"
   },
   "categories": ["function", "view"],
   "permissions": {
