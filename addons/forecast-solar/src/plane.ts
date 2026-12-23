@@ -209,10 +209,13 @@ export class Plane {
     this.ctx.status("ok");
   }
 
-  /** Im Log ohne Koordinaten (die API nennt sie in manchen Fehlertexten), im Status unverändert */
+  /**
+   * Log und Status ohne Koordinaten (die API nennt sie in manchen Fehlertexten): der Core schreibt
+   * jeden Statuswechsel samt Text ins Log
+   */
   private report(err: unknown): void {
-    const message = messageOf(err);
-    this.failures.failed(withoutCoordinates(message));
+    const message = withoutCoordinates(messageOf(err));
+    this.failures.failed(message);
     this.ctx.status("error", message.slice(0, 500));
   }
 }

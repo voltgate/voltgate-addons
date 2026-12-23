@@ -46,6 +46,8 @@ export interface FakeTapoState {
   info: Json;
   /** Anmeldungen und Methoden in Reihenfolge, z. B. `klap.handshake1`, `tpap.pake_share`, `get_device_info` */
   calls: string[];
+  /** Mit `true` antwortet KLAP mit gültig verschlüsselten Binärdaten statt JSON */
+  garbled: boolean;
   /** Vergisst alle Sitzungen (wie nach einem Neustart des Geräts) */
   dropSessions(): void;
 }
@@ -102,6 +104,7 @@ class FakeDevice {
       mac: "AA-BB-CC-DD-EE-FF",
       ...{ energyPower: true, currentPower: true },
       info: {},
+      garbled: false,
       calls: [],
       dropSessions: () => {
         this.klap = null;
@@ -168,7 +171,9 @@ class FakeDevice {
     if (!session.ready) return [403, Buffer.alloc(0)];
     const seq = Number(url.searchParams.get("seq"));
     const request = JSON.parse(decryptPayload(session.keys, seq, body).toString()) as Json;
-    const response = Buffer.from(JSON.stringify(this.method(request)));
+    const response = this.state.garbled
+      ? Buffer.from([0x5c, 0x8f, 0x1b, 0x00, 0x4a, 0xd2, 0x07, 0x54, 0x75])
+      : Buffer.from(JSON.stringify(this.method(request)));
     return [200, encryptPayload(session.keys, seq, response)];
   }
 

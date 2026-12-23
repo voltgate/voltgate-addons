@@ -153,16 +153,30 @@ export class KlapSession implements TapoSession {
   }
 
   private decode(seq: number, data: Buffer): Record<string, unknown> {
-    let parsed: unknown;
+    let plain: Buffer;
     try {
-      parsed = JSON.parse(decryptPayload(this.keys, seq, data).toString("utf8"));
+      plain = decryptPayload(this.keys, seq, data);
     } catch (err) {
       const message = `Response not readable: ${errorMessage(err)}`;
       throw new TapoTransportError("protocol", message, { cause: err });
     }
-    if (!isRecord(parsed))
-      throw new TapoTransportError("protocol", "Response is not a JSON object");
+    const parsed = parseObject(plain);
+    if (!parsed) throw new TapoTransportError("protocol", "Response is not a JSON object");
     return parsed;
+  }
+}
+
+/**
+ * Klartext als JSON-Objekt, sonst `null`. Der Text von `JSON.parse` bleibt draußen: er zitiert den
+ * Anfang der Antwort, nach einem falschen Schlüssel Binärdaten, die das Journal unlesbar machen
+ */
+function parseObject(plain: Buffer): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(plain.toString("utf8"));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    // Kein JSON: der Aufrufer meldet eine unlesbare Antwort
+    return null;
   }
 }
 

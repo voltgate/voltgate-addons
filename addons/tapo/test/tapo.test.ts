@@ -334,6 +334,32 @@ describe("Tapo: Debug-Log", () => {
     await handle.stop?.();
   });
 
+  it("nennt eine unlesbare Antwort ohne ihre Bytes, im Fehler, im Status und im Log", async () => {
+    const ctx = createTestDeviceContext({ id: "keller", provides: BOTH });
+    fake = await startFakeTapo({ protocol: "KLAP" });
+    fake.state.garbled = true;
+    const config = {
+      host: fake.host,
+      port: fake.port,
+      email: "user@example.com",
+      password: "geheim",
+    };
+    const handle = await tapoPlug.create(ctx, config);
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)?.state).toBe("error");
+    await expect(handle.command?.("switch@1", "set", { on: true })).rejects.toThrow(
+      /^Response is not a JSON object$/,
+    );
+    const texts = [...ctx.lines, ...ctx.statuses.map((status) => status.message ?? "")];
+    expect(texts.join("\n")).toContain("Response is not a JSON object");
+    // Keine Steuer- oder Ersatzzeichen aus den Binärdaten
+    const unreadable = (text: string) =>
+      [...text].some((char) => char.charCodeAt(0) < 0x20 || char === "\ufffd");
+    expect(texts.filter(unreadable)).toEqual([]);
+    await handle.stop?.();
+  });
+
   it("loggt Beginn, andere Werte und Ende einer Schutzabschaltung", async () => {
     const { ctx, handle, fake } = await plugFor({ protocol: "KLAP" });
     fake.state.info = { overheated: true };

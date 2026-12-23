@@ -192,7 +192,7 @@ describe("Forecast.Solar: Dachfläche", () => {
     await until(() => fake.state.requests.length === 2);
   });
 
-  it("erkennt fehlende Daten von PVGIS (Code 601): eigener Testtext, Status mit Text der API, neuer Versuch nach 15 min", async () => {
+  it("erkennt fehlende Daten von PVGIS (Code 601): eigener Testtext, Status mit Text der API ohne Koordinaten, neuer Versuch nach 15 min", async () => {
     const { fake, ctx, clock, handle } = await plane({ declination: 45, azimuth: -45 });
     fake.state.failure = { status: 400, code: 601, text: PVGIS_TEXT };
     expect(await handle.test?.()).toEqual({
@@ -206,7 +206,8 @@ describe("Forecast.Solar: Dachfläche", () => {
     await until(() => ctx.statuses.length > 0);
     expect(ctx.statuses[0]).toEqual({
       state: "error",
-      message: `Forecast.Solar: no PVGIS data, retrying (${PVGIS_TEXT})`,
+      message:
+        "Forecast.Solar: no PVGIS data, retrying (No PVGIS database available for …, … (776))",
     });
     delete fake.state.failure;
     await clock.advanceAsync(14 * 60_000);
@@ -341,7 +342,7 @@ describe("Forecast.Solar: Debug-Log", () => {
     ]);
   });
 
-  it("loggt geladene Prognose, Fehler und Ende ohne Key, Koordinaten und Ort", async () => {
+  it("loggt geladene Prognose, Fehler und Ende ohne Key, Koordinaten und Ort, auch im Status", async () => {
     const { fake, ctx, clock, handle } = await plane({ apiKey: "geheim-key" });
     await handle.start?.();
     await until(() => ctx.published.length > 0);
@@ -360,7 +361,9 @@ describe("Forecast.Solar: Debug-Log", () => {
     expect(linesOf(ctx.lines, "forecast reachable again")).toEqual([
       'level=info msg="forecast reachable again" failures=1',
     ]);
-    const log = ctx.lines.join("\n");
+    // Den Statustext schreibt der Core bei jedem Wechsel ins Log
+    const statuses = ctx.statuses.map((status) => status.message ?? "");
+    const log = [...ctx.lines, ...statuses].join("\n");
     for (const secret of ["geheim-key", "52.52", "13.405", "Berlin"])
       expect(log).not.toContain(secret);
   });

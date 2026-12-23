@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Log: Ist eine Antwort der Steckdose nicht lesbar, steht im Log nur noch „Response is not a JSON
+  object“ statt eines Ausschnitts der Antwort. Der Ausschnitt bestand aus Binärdaten und machte
+  Zeilen im Journal unlesbar („[blob data]“)
+
 ## 1.3.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, mit welchem Protokoll (KLAP

@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Meldet Forecast.Solar einen Fehler mit dem Standort (zum Beispiel „No PVGIS database available
+  for …“), stehen die Koordinaten weder im Log noch in der Fehlermeldung am Gerät. Bisher landeten
+  sie über die Fehlermeldung am Gerät trotzdem im Log
+
 ## 1.3.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, wann voltgate welche
