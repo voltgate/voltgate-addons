@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.4.0 (2026-12-23)
+
 - Übersicht → PV-Prognose: Die Legende steht als eigene Zeile direkt unter dem Titel, das Diagramm
   beginnt darunter auf derselben Höhe wie in „Heute“ und „Strompreis“. Braucht voltgate 0.21.0
 

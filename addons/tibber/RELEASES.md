@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.4.0 (2026-12-23)
+
 - Übersicht → Strompreis: Die Säulen beginnen auf derselben Höhe wie die Diagramme in „Heute“ und
   „PV-Prognose“. Braucht voltgate 0.21.0
 
