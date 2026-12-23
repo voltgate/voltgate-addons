@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Übersicht → Strompreis: Die Säulen beginnen auf derselben Höhe wie die Diagramme in „Heute“ und
+  „PV-Prognose“. Braucht voltgate 0.21.0
+
 ## 2.3.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, unter welchem Pfad die Bridge

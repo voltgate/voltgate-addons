@@ -66,6 +66,10 @@ describe("Karte Strompreis · Tibber (Slot dashboard.card)", () => {
       'tibber.card.chart {"min":"12,0","max":"30,0"}',
     );
     expect(bars.shadowRoot!.querySelector("[data-split]")).toBeNull();
+    // Leere Legendenzeile, damit die Säulen auf der Höhe der anderen Tageskarten beginnen
+    expect(view.query(".day-legend + .day-plot tibber-price-bars")).toBe(bars);
+    expect(view.query(".day-legend")?.textContent).toBe("");
+    expect(bars.shadowRoot!.querySelector("svg")!.getAttribute("height")).toBe("64");
     const axis = [...view.root.querySelectorAll(".day-axis span")].map((s) => s.textContent);
     expect(axis).toEqual(["0", "6", "12", "18", "24 h"]);
     expect(view.query("voltgate-mode-switch")).toBeNull();

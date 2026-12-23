@@ -1,16 +1,14 @@
 // Diagramm der PV-Karte als SVG: Prognose gestrichelt mit heller Fläche, Ist bis jetzt kräftig,
 // Linie für „jetzt“, bei zwei Tagen eine Linie an der Tagesgrenze (`split`), Grundlinie. Breite aus
-// dem Container, Höhe wie alle Tageskarten (`DAY_CHART_HEIGHT`), oben frei für die Legende der Karte
-// (`DAY_LEGEND_SPACE`); die Achse zeichnet die Karte. Unter dem Zeiger steht eine Linie;
+// dem Container, Höhe wie alle Tageskarten (`DAY_PLOT_HEIGHT`); Legende und Achse zeichnet die
+// Karte. Unter dem Zeiger steht eine Linie;
 // `forecast-solar-hover` meldet den Zeitpunkt (`null` beim Verlassen) an die Karte.
 import type { ValueSlot } from "@voltgate/sdk/view";
-import { DAY_CHART_HEIGHT, DAY_LEGEND_SPACE } from "@voltgate/ui";
+import { DAY_PLOT_HEIGHT } from "@voltgate/ui";
 import { css, html, LitElement, svg } from "lit";
 import { chartPaths, xOf, type ChartPaths } from "../chart-paths.js";
 
-const HEIGHT = DAY_CHART_HEIGHT;
-/** Höhe der Kurven unter der Legende */
-const PLOT = DAY_CHART_HEIGHT - DAY_LEGEND_SPACE;
+const HEIGHT = DAY_PLOT_HEIGHT;
 
 /** Ereignis an die Karte: Zeitpunkt unter dem Zeiger [ms], `null` ohne */
 export const HOVER_EVENT = "forecast-solar-hover";
@@ -22,14 +20,12 @@ export function timeAt(x: number, width: number, from: number, to: number): numb
   return Math.round(from + (x / width) * (to - from));
 }
 
-/** Prognose und Ist als Fläche und Linie unter der Legende */
+/** Prognose und Ist als Fläche und Linie */
 function renderCurves(paths: ChartPaths) {
-  return svg`<g transform="translate(0 ${DAY_LEGEND_SPACE})">
-    <path class="forecast-area" d=${paths.forecastArea}></path>
+  return svg`<path class="forecast-area" d=${paths.forecastArea}></path>
     <path class="forecast-line" d=${paths.forecastLine}></path>
     <path class="actual-area" d=${paths.actualArea}></path>
-    <path class="actual-line" d=${paths.actualLine}></path>
-  </g>`;
+    <path class="actual-line" d=${paths.actualLine}></path>`;
 }
 
 export class ForecastSolarPvChart extends LitElement {
@@ -123,7 +119,7 @@ export class ForecastSolarPvChart extends LitElement {
 
   override render() {
     const { width } = this;
-    const paths = chartPaths(this.forecast, this.actual, this.from, this.to, width, PLOT);
+    const paths = chartPaths(this.forecast, this.actual, this.from, this.to, width, HEIGHT);
     return html`<svg
       role="img"
       aria-label=${this.label}

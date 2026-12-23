@@ -20,6 +20,7 @@ import {
   cardDays,
   dayAxis,
   dayCardStyles,
+  dayLegend,
   daysSwitch,
   statStrip,
   type StatItem,
@@ -154,16 +155,18 @@ export class TibberPrices extends LitElement {
 
   private renderChart(prices: PriceDays, days: 1 | 2) {
     const hours = hoursOf(prices, days);
-    return html`<div class="day-chart">
-      <tibber-price-bars
-        .hours=${hours}
-        current=${prices.current}
-        split=${days === 2 ? prices.today.length : 0}
-        label=${this.chartLabel(hours, days)}
-        @tibber-hover=${(event: HoverEvent) => (this.hover = event.detail.index)}
-      ></tibber-price-bars>
-      ${days === 2 && prices.tomorrowMin === null ? this.renderPending(prices, hours) : nothing}
-    </div>`;
+    // Leere Legende: die Säulen beginnen auf der Höhe der Diagramme in „Heute“ und „PV-Prognose“
+    return html`${dayLegend()}
+      <div class="day-plot">
+        <tibber-price-bars
+          .hours=${hours}
+          current=${prices.current}
+          split=${days === 2 ? prices.today.length : 0}
+          label=${this.chartLabel(hours, days)}
+          @tibber-hover=${(event: HoverEvent) => (this.hover = event.detail.index)}
+        ></tibber-price-bars>
+        ${days === 2 && prices.tomorrowMin === null ? this.renderPending(prices, hours) : nothing}
+      </div>`;
   }
 
   /** Hinweis über der zweiten Hälfte, solange Tibber die Preise für morgen nicht veröffentlicht hat */

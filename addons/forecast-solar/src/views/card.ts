@@ -28,6 +28,7 @@ import {
   cardDays,
   dayAxis,
   dayCardStyles,
+  dayLegend,
   daysSwitch,
   statStrip,
   type StatItem,
@@ -255,27 +256,27 @@ export class ForecastSolarCard extends LitElement {
     const { from } = dayRange(now, tz);
     const second = dayRange(now, tz, 1);
     const actual = this.actual?.from === from ? actualSlots(this.actual.points) : [];
-    return html`<div class="day-chart">
-      <forecast-solar-pv-chart
-        .forecast=${slots}
-        .actual=${actual}
-        from=${from}
-        to=${days === 2 ? second.to : second.from}
-        now=${now}
-        split=${days === 2 ? second.from : 0}
-        label=${this.chartLabel(values, days)}
-        @forecast-solar-hover=${(event: HoverEvent) => (this.hover = event.detail.ts)}
-      ></forecast-solar-pv-chart>
-      ${this.renderLegend()}
-    </div>`;
+    return html`${this.renderLegend()}
+      <div class="day-plot">
+        <forecast-solar-pv-chart
+          .forecast=${slots}
+          .actual=${actual}
+          from=${from}
+          to=${days === 2 ? second.to : second.from}
+          now=${now}
+          split=${days === 2 ? second.from : 0}
+          label=${this.chartLabel(values, days)}
+          @forecast-solar-hover=${(event: HoverEvent) => (this.hover = event.detail.ts)}
+        ></forecast-solar-pv-chart>
+      </div>`;
   }
 
   private renderLegend() {
     const { t } = this.ctx;
-    return html`<div class="day-legend" aria-hidden="true">
-      <span><i class="dash"></i>${t("forecast-solar.card.forecast")}</span>
-      <span><i class="solid"></i>${t("forecast-solar.card.actual")}</span>
-    </div>`;
+    return dayLegend(
+      html`<span><i class="dash"></i>${t("forecast-solar.card.forecast")}</span>
+        <span><i class="solid"></i>${t("forecast-solar.card.actual")}</span>`,
+    );
   }
 
   private chartLabel(values: DayValues, days: 1 | 2): string {

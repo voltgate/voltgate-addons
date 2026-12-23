@@ -96,7 +96,7 @@ describe("Karte PV-Prognose (Slot dashboard.card)", () => {
     expect([chart.from, chart.to]).toEqual([MIDNIGHT, MIDNIGHT + 24 * H]);
     const svg = chart.shadowRoot!.querySelector("svg")!;
     expect(svg.getAttribute("role")).toBe("img");
-    expect(svg.getAttribute("height")).toBe("80");
+    expect(svg.getAttribute("height")).toBe("64");
     expect(svg.getAttribute("aria-label")).toBe(
       'forecast-solar.card.chartActual {"forecast":"18","actual":"9"}',
     );
@@ -110,6 +110,8 @@ describe("Karte PV-Prognose (Slot dashboard.card)", () => {
     expect(link.textContent).toBe("Forecast.Solar");
     expect(view.query(".day-legend")?.textContent).toContain("forecast-solar.card.forecast");
     expect(view.query(".day-legend")?.textContent).toContain("forecast-solar.card.actual");
+    // Legende als Zeile über der Zeichenfläche, nicht darin
+    expect(view.query(".day-legend + .day-plot forecast-solar-pv-chart")).not.toBeNull();
     expect(view.query("voltgate-card")?.hasAttribute("fill")).toBe(true);
   });
 

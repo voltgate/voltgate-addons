@@ -2,13 +2,13 @@
 // zwischen Minimum und Maximum der bekannten Preise (mindestens 2 px), aktuelle Stunde in `primary`,
 // günstige (unter dem Mittel) in `step-done`, sonst `border`; vergangene Stunden blasser. Bei zwei
 // Tagen eine Linie vor der ersten Stunde von morgen (`split`). Breite aus dem Container, Höhe wie
-// alle Tageskarten (`DAY_CHART_HEIGHT`); die Achse zeichnet die Karte. Unter dem Zeiger ist die
+// alle Tageskarten (`DAY_PLOT_HEIGHT`); die Achse zeichnet die Karte. Unter dem Zeiger ist die
 // Säule hervorgehoben; `tibber-hover` meldet ihren Index (`-1` beim Verlassen) an die Karte.
-import { DAY_CHART_HEIGHT } from "@voltgate/ui";
+import { DAY_PLOT_HEIGHT } from "@voltgate/ui";
 import { css, html, LitElement, svg } from "lit";
 import { isCheap, mean, type HourPrice } from "../price-model.js";
 
-const HEIGHT = DAY_CHART_HEIGHT;
+const HEIGHT = DAY_PLOT_HEIGHT;
 const MIN_BAR = 2;
 
 /** Ereignis an die Karte: Index der Stunde unter dem Zeiger, `-1` ohne */

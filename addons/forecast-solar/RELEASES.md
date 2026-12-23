@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Übersicht → PV-Prognose: Die Legende steht als eigene Zeile direkt unter dem Titel, das Diagramm
+  beginnt darunter auf derselben Höhe wie in „Heute“ und „Strompreis“. Braucht voltgate 0.21.0
+
 ## 1.3.2 (2026-12-23)
 
 - Meldet Forecast.Solar einen Fehler mit dem Standort (zum Beispiel „No PVGIS database available
