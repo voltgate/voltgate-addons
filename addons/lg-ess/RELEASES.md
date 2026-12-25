@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Meldet die Reserve (Mindest-Ladestand) an voltgate, wenn voltgate den Speicher steuert.
+  „Netzladen nach Prognose“ rechnet damit, solange du am Speicher keine eigene Reserve einträgst
+- Braucht voltgate 0.25.0
+
 ## 2.2.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, wann sich voltgate am

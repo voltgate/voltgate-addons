@@ -164,7 +164,9 @@ class EssBattery {
     const reading = parseHome(model, body);
     this.soc = reading.soc;
     this.ctx.publish("meter.power@1", { power: reading.pv });
-    this.ctx.publish("battery@1", { soc: reading.soc, power: reading.battery });
+    // Reserve nur mit Steuerung: Nur dann schreibt das Addon `minSoc` als Entladegrenze im Modus `normal`
+    const reserve = this.controllable ? { reserveSoc: this.limits.minSoc } : {};
+    this.ctx.publish("battery@1", { soc: reading.soc, power: reading.battery, ...reserve });
     if (this.controllable) await this.publishMode(false);
   }
 

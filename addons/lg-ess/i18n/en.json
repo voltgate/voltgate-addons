@@ -21,7 +21,7 @@
   "help": {
     "password": "Usually the MAC address of the ESS in lower case without colons (type plate or router)",
     "insecureTls": "The ESS uses a self-signed certificate; verification is turned off for this device only",
-    "minSoc": "Reserve the battery keeps in mode “normal”. “Normal” and “hold” do not charge from the grid, only “charge” does. Must be below the target state of charge",
+    "minSoc": "Reserve the battery keeps in mode “normal”. “Normal” and “hold” do not charge from the grid, only “charge” does. Must be below the target state of charge. voltgate uses this value as the reserve for grid charging",
     "maxSoc": "State of charge the battery charges to from the grid in mode “charge”. Only this mode charges from the grid. Must be above the minimum state of charge"
   },
   "test": {

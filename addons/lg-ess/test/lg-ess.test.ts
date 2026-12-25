@@ -139,9 +139,25 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     await settle(ess.ctx);
     await settle(grid.ctx);
     expect(ess.ctx.latest("meter.power@1")).toEqual({ power: 4000 });
-    expect(ess.ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000 });
+    expect(ess.ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000, reserveSoc: 20 });
     expect(ess.ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
     expect(grid.ctx.latest("meter.power@1")).toEqual({ power: -1500 });
+  });
+
+  it("meldet minSoc aus der Config als Reserve; eine geänderte Config folgt", async () => {
+    const { create } = await setup({ model: "home-8-10" }, { minSoc: 30 });
+    const ess = await create("ess");
+    await ess.handle.start?.();
+    await settle(ess.ctx);
+    expect(ess.ctx.latest("battery@1")).toMatchObject({ reserveSoc: 30 });
+    await ess.handle.stop?.();
+    // Neue Config = neues Gerät (der Core legt es nach dem Speichern neu an)
+    await fake?.close();
+    const changed = await setup({ model: "home-8-10" }, { minSoc: 15 });
+    const again = await changed.create("ess");
+    await again.handle.start?.();
+    await settle(again.ctx);
+    expect(again.ctx.latest("battery@1")).toMatchObject({ reserveSoc: 15 });
   });
 
   it("teilt sich Anmeldung und Abfrage zwischen PV/Batterie und Netzzähler", async () => {
