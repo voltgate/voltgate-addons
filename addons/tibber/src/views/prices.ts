@@ -22,6 +22,7 @@ import {
   dayCardStyles,
   dayLegend,
   daysSwitch,
+  pendingHatch,
   statStrip,
   type StatItem,
 } from "@voltgate/ui";
@@ -79,11 +80,7 @@ export class TibberPrices extends LitElement {
         justify-content: center;
         padding: 0 var(--voltgate-space-2);
         border-radius: var(--voltgate-radius-xs);
-        background: repeating-linear-gradient(
-          135deg,
-          var(--voltgate-color-surface-sunken) 0 6px,
-          var(--voltgate-color-neutral-subtle) 6px 12px
-        );
+        background: ${pendingHatch};
         color: var(--voltgate-color-muted);
         font-size: var(--voltgate-font-size-hint);
         text-align: center;
