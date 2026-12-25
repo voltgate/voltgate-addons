@@ -132,7 +132,7 @@ async function testPulseCloud(config: PulseCloudConfig): Promise<TestResult> {
 export function pulseLocalDevice(ctx: DeviceContext, config: PulseLocalConfig): DeviceHandle {
   const bridge = new PulseBridge({
     ...{ host: config.host, port: config.port ?? 80, password: config.password },
-    nodeId: config.nodeId ?? 1,
+    ...{ nodeId: config.nodeId ?? 1, clock: ctx.clock, logger: ctx.logger },
   });
   const repeats = new RepeatWatch(ctx);
   const changes = changeLog(ctx.logger);

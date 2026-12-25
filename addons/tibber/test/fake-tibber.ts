@@ -139,6 +139,7 @@ function json(res: ServerResponse, status: number, body: unknown) {
 }
 
 export interface FakeBridgeState extends MeterValues {
+  power: number;
   password: string;
   /** Mit `true` hat jeder Rahmen eine falsche CRC */
   corrupt: boolean;
@@ -150,6 +151,10 @@ export interface FakeBridgeState extends MeterValues {
   offline: boolean;
   /** Hängender Lesekopf: jede Antwort ist byte-gleich (sonst zählt die Transaktions-ID hoch) */
   frozen: boolean;
+  /** So viele folgende Antworten mit SML enden mitten im Rahmen (ohne Endsequenz, CRC-Fehler 0) */
+  truncated: number;
+  /** Mit `true` fehlt im Rahmen die Leistung (OBIS 16.7.0) */
+  noPower: boolean;
   /** Ausgelieferte Telegramme */
   telegrams: number;
   requests: string[];
@@ -166,7 +171,7 @@ export async function startFakeBridge(init: Partial<FakeBridgeState> = {}): Prom
   const state: FakeBridgeState = {
     ...{ password: "AD56-54BA", energyImport: 12_345_678.9, energyExport: 1_234.5, power: 420 },
     ...{ corrupt: false, brokenFirst: false, nodeData: false, offline: false, frozen: false },
-    telegrams: 0,
+    ...{ truncated: 0, noPower: false, telegrams: 0 },
     requests: [],
     ...init,
   };
@@ -188,10 +193,20 @@ function bridge(state: FakeBridgeState, req: IncomingMessage, res: ServerRespons
   if (state.offline || url.pathname !== path || url.searchParams.get("node_id") !== "1")
     return void res.writeHead(404).end();
   if (!state.frozen) state.telegrams++;
-  const frame = smlFrame(state, state.telegrams);
+  res.writeHead(200, { "content-type": "application/octet-stream" });
+  res.end(telegram(state));
+}
+
+/** SML-Antwort nach Zustand: falsche CRC, Rahmen davor mit falscher CRC, abgeschnitten */
+function telegram(state: FakeBridgeState): Buffer {
+  const { energyImport, energyExport, power } = state;
+  const values = { energyImport, energyExport, ...(state.noPower ? {} : { power }) };
+  const frame = smlFrame(values, state.telegrams);
   if (state.corrupt) frame[20] = frame[20] ^ 0xff;
   const broken = Uint8Array.from(frame);
   broken[20] = broken[20] ^ 0xff;
-  res.writeHead(200, { "content-type": "application/octet-stream" });
-  res.end(Buffer.concat(state.brokenFirst ? [broken, frame] : [frame]));
+  const body = Buffer.concat(state.brokenFirst ? [broken, frame] : [frame]);
+  if (state.truncated <= 0) return body;
+  state.truncated--;
+  return body.subarray(0, body.length - 10);
 }

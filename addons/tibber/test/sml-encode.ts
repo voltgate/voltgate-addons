@@ -56,8 +56,8 @@ export interface MeterValues {
   energyImport: number;
   /** Wh */
   energyExport: number;
-  /** W, positiv = Bezug */
-  power: number;
+  /** W, positiv = Bezug; ohne Wert fehlt der Eintrag 16.7.0 */
+  power?: number;
 }
 
 /**
@@ -68,7 +68,9 @@ export function smlFrame(values: MeterValues, transaction = 7): Uint8Array {
   const entries = list([
     entry("0100010800ff", 30, -1, BigInt(Math.round(values.energyImport * 10))),
     entry("0100020800ff", 30, -1, BigInt(Math.round(values.energyExport * 10))),
-    entry("0100100700ff", 27, -2, BigInt(Math.round(values.power * 100))),
+    ...(values.power === undefined
+      ? []
+      : [entry("0100100700ff", 27, -2, BigInt(Math.round(values.power * 100)))]),
   ]);
   const body = list([
     EMPTY,

@@ -1,6 +1,7 @@
 import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
+import { FRAME_RETRY_MS } from "../src/bridge.js";
 import { BACKOFF_MAX_MS, liveConnectionOf, nextBackoff, SILENCE_MS } from "../src/live.js";
 import { localHour, nextPollMs, parsePrices, selectHome, type TibberHome } from "../src/prices.js";
 import {
@@ -265,17 +266,112 @@ describe("Tibber Pulse (lokal)", () => {
     expect(bridge.state.requests).toEqual(["/data.json?node_id=1"]);
   });
 
-  it("verwirft Pakete mit falscher CRC und meldet einen Fehler", async () => {
+  /**
+   * Wartet, bis der zweite Leseversuch seinen Timer gestellt hat (`timers` = Intervall des Pollers
+   * plus Pause; ohne Poller nur die Pause), und lässt die Pause ablaufen
+   */
+  async function passRetry(clock: FakeClock, timers: number) {
+    await until(() => clock.pending === timers);
+    clock.advance(FRAME_RETRY_MS);
+  }
+
+  /** Startet die Abfrage mit einer frischen Uhr; der Status kommt ohne Vorstellen der Uhr */
+  async function failsAtOnce(bridge: FakeBridge, password?: string) {
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, password, clock);
+    await handle.start?.();
+    await until(() => ctx.statuses.length === 1);
+    expect(clock.pending).toBe(1);
+    expect(linesOf(ctx, "tibber sml retry")).toEqual([]);
+    return ctx.statuses[0];
+  }
+
+  it("verwirft Pakete mit falscher CRC und meldet nach dem zweiten Versuch einen Fehler", async () => {
     const bridge = await startFakeBridge({ corrupt: true });
     fakes.push(bridge);
-    const { ctx, handle } = await local(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
     await handle.start?.();
+    await passRetry(clock, 2);
     await until(() => ctx.statuses.length === 1);
     expect(ctx.statuses[0]).toMatchObject({
       state: "error",
       message: "No valid SML frame (CRC errors: 1)",
     });
     expect(ctx.published).toEqual([]);
+    expect(bridge.state.requests).toHaveLength(2);
+    expect(linesOf(ctx, "tibber sml retry")).toEqual([
+      'level=debug msg="tibber sml retry" result=failed crcErrors=1',
+    ]);
+  });
+
+  it("liest nach einem unvollständigen Rahmen ein zweites Mal", async () => {
+    const bridge = await startFakeBridge({ truncated: 1 });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
+    await handle.start?.();
+    await passRetry(clock, 2);
+    await until(() => ctx.statuses.length === 1);
+    expect(ctx.statuses.map((status) => status.state)).toEqual(["ok"]);
+    expect(ctx.latest("meter.power@1")).toMatchObject({ power: 420 });
+    expect(bridge.state.requests).toHaveLength(2);
+    expect(linesOf(ctx, "tibber sml retry")).toEqual([
+      'level=debug msg="tibber sml retry" result=ok crcErrors=0',
+    ]);
+    expect(linesOf(ctx, "device poll failed")).toEqual([]);
+    expect(ctx.lines.join("\n")).not.toContain(bridge.state.password);
+  });
+
+  it("meldet einen Fehler, wenn auch der zweite Versuch keinen Rahmen enthält", async () => {
+    const bridge = await startFakeBridge({ truncated: 2 });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { ctx, handle } = await local(bridge, undefined, clock);
+    await handle.start?.();
+    await passRetry(clock, 2);
+    await until(() => ctx.statuses.length === 1);
+    expect(ctx.statuses[0]).toMatchObject({
+      state: "error",
+      message: "No valid SML frame (CRC errors: 0)",
+    });
+    expect(ctx.published).toEqual([]);
+    expect(bridge.state.requests).toHaveLength(2);
+    expect(linesOf(ctx, "tibber sml retry")).toEqual([
+      'level=debug msg="tibber sml retry" result=failed crcErrors=0',
+    ]);
+  });
+
+  it("wiederholt Netz-, Passwort- und 404-Fehler und fehlende Leistung nicht", async () => {
+    const offline = await startFakeBridge({ offline: true });
+    fakes.push(offline);
+    expect(await failsAtOnce(offline)).toMatchObject({ message: /has no data for node 1/ });
+    expect(offline.state.requests).toHaveLength(2);
+    const bridge = await startFakeBridge({ truncated: 1 });
+    fakes.push(bridge);
+    expect(await failsAtOnce(bridge, "falsch")).toMatchObject({ message: /rejected the password/ });
+    expect(bridge.state.requests).toHaveLength(1);
+    const noPower = await startFakeBridge({ noPower: true });
+    fakes.push(noPower);
+    expect(await failsAtOnce(noPower)).toMatchObject({ message: /OBIS 16\.7\.0/ });
+    expect(noPower.state.requests).toHaveLength(1);
+    const closed = await startFakeBridge();
+    await closed.close();
+    expect(await failsAtOnce(closed)).toMatchObject({ message: /not reachable/ });
+  });
+
+  it("Verbindung testen liest nach einem unvollständigen Rahmen ein zweites Mal", async () => {
+    const bridge = await startFakeBridge({ truncated: 1 });
+    fakes.push(bridge);
+    const clock = new FakeClock();
+    const { handle } = await local(bridge, undefined, clock);
+    const result = handle.test?.();
+    await passRetry(clock, 1);
+    expect(await result).toMatchObject({
+      ok: true,
+      message: { key: "tibber.test.bridge", params: { power: 420 } },
+    });
+    expect(bridge.state.requests).toHaveLength(2);
   });
 
   it("wechselt bei neuerer Firmware auf node_data.json und meldet falsche Passwörter", async () => {

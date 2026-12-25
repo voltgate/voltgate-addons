@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crc16X25, extractFrames, readMeter } from "../src/sml.js";
+import { crc16X25, extractFrames, NoSmlFrameError, readMeter } from "../src/sml.js";
 import { bytes, DZG_NEGATIVE, DZG_POSITIVE, EMH_ED300L } from "./sml-dumps.js";
 
 describe("SML", () => {
@@ -39,6 +39,28 @@ describe("SML", () => {
     expect(() => readMeter(broken)).toThrow("No valid SML frame (CRC errors: 1)");
     const both = new Uint8Array([...bytes(DZG_POSITIVE), ...broken]);
     expect(readMeter(both)).toMatchObject({ power: 6.77, crcErrors: 1 });
+  });
+
+  it("wirft ohne gültigen Rahmen NoSmlFrameError mit den CRC-Fehlern", () => {
+    const thrown = (data: Uint8Array) => {
+      try {
+        readMeter(data);
+      } catch (err) {
+        return err;
+      }
+      throw new Error("readMeter did not throw");
+    };
+    const frame = bytes(DZG_POSITIVE);
+    const truncated = thrown(frame.subarray(0, frame.length - 10));
+    expect(truncated).toBeInstanceOf(NoSmlFrameError);
+    expect(truncated).toMatchObject({
+      crcErrors: 0,
+      message: "No valid SML frame (CRC errors: 0)",
+    });
+    const broken = Uint8Array.from(frame);
+    broken[100] ^= 0xff;
+    expect(thrown(broken)).toMatchObject({ crcErrors: 1 });
+    expect(thrown(broken)).toBeInstanceOf(NoSmlFrameError);
   });
 
   it("findet Rahmen zwischen Rauschen, auch unvollständige am Ende", () => {

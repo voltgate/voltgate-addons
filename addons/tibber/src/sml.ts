@@ -192,11 +192,18 @@ function asListEntry(list: SmlValue[]): ListEntry | null {
   };
 }
 
+/** Kein gültiger Rahmen: Telegramm unvollständig (`crcErrors` 0) oder nur Rahmen mit falscher CRC */
+export class NoSmlFrameError extends Error {
+  constructor(readonly crcErrors: number) {
+    super(`No valid SML frame (CRC errors: ${crcErrors})`);
+  }
+}
+
 /** Zählerstände und Leistung aus dem letzten gültigen Rahmen */
 export function readMeter(data: Uint8Array): SmlReading & { crcErrors: number } {
   const { frames, crcErrors } = extractFrames(data);
   const last = frames.at(-1);
-  if (!last) throw new Error(`No valid SML frame (CRC errors: ${crcErrors})`);
+  if (!last) throw new NoSmlFrameError(crcErrors);
   const entries = listEntries(parseMessages(last));
   const find = (obis: string, unit: number) =>
     entries.find((entry) => entry.obis === obis && (entry.unit === null || entry.unit === unit))
