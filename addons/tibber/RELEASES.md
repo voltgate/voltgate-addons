@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.4.1 (2026-12-25)
+
 - Tibber Pulse (Bridge): Liefert die Bridge mitten in einem Telegramm des Zählers ein
   unvollständiges Telegramm, fragt voltgate sie nach einer halben Sekunde noch einmal ab, statt
   gleich einen Fehler zu melden. Die kurzen Meldungen „Regelung pausiert“ und die Warnungen „No
