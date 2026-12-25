@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Die Hilfe zu „Mindest-Ladestand (normal)“ erklärt jetzt, dass dieser Wert bei Notstrom der
+  Vorrat für einen Stromausfall ist
+
 ## 2.3.0 (2026-12-25)
 
 - Meldet die Reserve (Mindest-Ladestand) an voltgate, wenn voltgate den Speicher steuert.
