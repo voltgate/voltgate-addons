@@ -8,11 +8,18 @@ import { EssError, type EssHttp } from "./http.js";
 export const LOGIN_PATH = "/v1/user/setting/login";
 const SESSION_EXPIRED = 405;
 const MAX_BACKOFF_MS = 60_000;
+/**
+ * Höchstdauer von Aufruf, Anmeldung und zweitem Aufruf zusammen: unter den 15 s, die der Core auf die
+ * Bestätigung eines Befehls wartet, damit danach kein Schreibbefehl mehr ankommt
+ */
+const SEQUENCE_MS = 12_000;
 
 export interface SessionOptions {
   password: string;
   now: () => number;
   logger: Logger;
+  /** Höchstdauer einer Folge (Standard `SEQUENCE_MS`) */
+  sequenceMs?: number;
 }
 
 export class EssSession {
@@ -26,29 +33,33 @@ export class EssSession {
     private readonly opts: SessionOptions,
   ) {}
 
-  /** Aufruf mit `auth_key` im Body; bei 405 einmal neu anmelden */
+  /** Aufruf mit `auth_key` im Body; bei 405 einmal neu anmelden, alles zusammen höchstens 12 s */
   async call(method: "PUT" | "POST", path: string, body: Record<string, unknown> = {}) {
-    let response = await this.http.send(method, path, { auth_key: await this.key(), ...body });
+    const limit = AbortSignal.timeout(this.opts.sequenceMs ?? SEQUENCE_MS);
+    const send = async () =>
+      this.http.send(method, path, { auth_key: await this.key(limit), ...body }, limit);
+    let response = await send();
     if (response.status === SESSION_EXPIRED) {
       this.opts.logger.debug("lg ess session expired", { path });
       this.authKey = null;
-      response = await this.http.send(method, path, { auth_key: await this.key(), ...body });
+      response = await send();
     }
     if (response.status !== 200) throw httpError(path, response.status, response.body);
     return response.body;
   }
 
-  private async key(): Promise<string> {
+  private async key(limit: AbortSignal): Promise<string> {
     if (this.authKey) return this.authKey;
-    this.login ??= this.signIn().finally(() => (this.login = null));
+    this.login ??= this.signIn(limit).finally(() => (this.login = null));
     return this.login;
   }
 
-  private async signIn(): Promise<string> {
+  private async signIn(limit: AbortSignal): Promise<string> {
     const wait = this.blockedUntil - this.opts.now();
     if (wait > 0) throw new EssError("auth", `Login paused for ${Math.ceil(wait / 1000)} s`);
     try {
-      const response = await this.http.send("PUT", LOGIN_PATH, { password: this.opts.password });
+      const body = { password: this.opts.password };
+      const response = await this.http.send("PUT", LOGIN_PATH, body, limit);
       this.authKey = authKeyOf(response.status, response.body);
       this.failures = 0;
       this.opts.logger.debug("lg ess login", { ok: true });

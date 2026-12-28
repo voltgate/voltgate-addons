@@ -38,20 +38,47 @@ export class EssHttp {
     this.agent = new Agent({ keepAlive: true, rejectUnauthorized: !opts.insecureTls });
   }
 
-  send(method: "PUT" | "POST", path: string, body: Record<string, unknown>): Promise<EssResponse> {
-    const payload = JSON.stringify(body);
-    const headers = { "content-type": "application/json", "content-length": payload.length };
+  /** `limit` bricht zusätzlich zum Timeout der Anfrage ab (gemeinsames Limit einer Folge) */
+  send(
+    method: "PUT" | "POST",
+    path: string,
+    body: Record<string, unknown>,
+    limit?: AbortSignal,
+  ): Promise<EssResponse> {
+    const { host } = this.opts;
+    const signal = this.signal(limit);
+    // Nach Ablauf des Limits gar nicht erst senden (ein Schreibbefehl käme sonst noch an)
+    if (signal.aborted) return Promise.reject(networkError(host, new Error("timeout")));
+    return this.exchange(method, path, JSON.stringify(body), signal).catch((err: Error) => {
+      // Der Abbruch kann auch erst beim Lesen der Antwort eintreten
+      throw networkError(host, signal.aborted ? new Error("timeout") : err);
+    });
+  }
+
+  private exchange(
+    method: string,
+    path: string,
+    payload: string,
+    signal: AbortSignal,
+  ): Promise<EssResponse> {
     const { host, port } = this.opts;
+    const headers = { "content-type": "application/json", "content-length": payload.length };
+    const options = { host, port, path, method, headers, agent: this.agent, signal };
     return new Promise((resolve, reject) => {
       const req = request(
-        { host, port, path, method, headers, agent: this.agent },
+        options,
         (res) =>
           void collect(res).then((text) => resolve(parsed(res.statusCode ?? 0, text)), reject),
       );
-      req.setTimeout(this.opts.timeoutMs ?? TIMEOUT_MS, () => req.destroy(new Error("timeout")));
-      req.on("error", (err) => reject(networkError(host, err)));
+      req.on("error", reject);
       req.end(payload);
     });
+  }
+
+  /** Timeout für die ganze Anfrage samt Antwort, dazu das Limit der Folge */
+  private signal(limit?: AbortSignal): AbortSignal {
+    const timeout = AbortSignal.timeout(this.opts.timeoutMs ?? TIMEOUT_MS);
+    return limit ? AbortSignal.any([limit, timeout]) : timeout;
   }
 
   close(): void {

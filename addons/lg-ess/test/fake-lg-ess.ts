@@ -34,6 +34,8 @@ export interface FakeEssState {
   /** Antwort auf das Schreiben: `fail` = Fehlerstatus, `no-status` = Antwort ohne `status` */
   battAnswer: "success" | "fail" | "no-status";
   logins: number;
+  /** Antworten auf diesen Pfad (`*` = alle) Byte für Byte in diesem Abstand [ms] */
+  trickle: { path: string; ms: number } | null;
   /** `METHODE pfad` jeder Anfrage */
   requests: string[];
 }
@@ -66,7 +68,7 @@ export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
   const state: FakeEssState = {
     ...{ pv: 4000, load: 1500, battery: -1000, soc: 55 },
     ...{ backupMode: false, reserve: 20, autocharge: false, writes: [], battAnswer: "success" },
-    ...{ logins: 0, requests: [] },
+    ...{ logins: 0, requests: [], trickle: null },
   };
   const ess = new Ess(options, password, state);
   const tls = { key: fixture("self-signed.key"), cert: fixture("self-signed.crt") };
@@ -202,5 +204,13 @@ async function handle(ess: Ess, req: IncomingMessage, res: ServerResponse): Prom
   const body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString()) as Json) : {};
   const [status, answer] = ess.answer(req.method ?? "GET", path, body);
   res.writeHead(status, { "content-type": "application/json" });
-  res.end(JSON.stringify(answer));
+  const text = JSON.stringify(answer);
+  const { trickle } = ess.state;
+  if (!trickle || (trickle.path !== "*" && trickle.path !== path)) return void res.end(text);
+  for (const char of text) {
+    if (res.destroyed) return;
+    res.write(char);
+    await new Promise((resolve) => setTimeout(resolve, trickle.ms));
+  }
+  res.end();
 }

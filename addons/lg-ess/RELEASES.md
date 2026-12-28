@@ -4,6 +4,10 @@
 
 - Die Hilfe zu „Mindest-Ladestand (normal)“ erklärt jetzt, dass dieser Wert bei Notstrom der
   Vorrat für einen Stromausfall ist
+- Die Hilfetexte nennen jetzt das kurze Aufwecken: Wechselt der Speicher von „halten“ auf „normal“,
+  steht die Reserve etwa 10 Sekunden lang auf 100 % und das Netzladen ist an
+- Antwortet das ESS nur sehr langsam, bricht voltgate die Anfrage nach 8 Sekunden ab. Ein Befehl
+  samt neuer Anmeldung dauert höchstens 12 Sekunden, danach kommt am ESS nichts mehr verspätet an
 
 ## 2.3.0 (2026-12-25)
 

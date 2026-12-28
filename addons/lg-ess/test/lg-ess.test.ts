@@ -1,4 +1,9 @@
-import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
+import {
+  createTestDeviceContext,
+  createTestLogger,
+  FakeClock,
+  flushPromises,
+} from "@voltgate/sdk/testing";
 import type { DeviceHandle } from "@voltgate/sdk/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { limitsOf, modeOf, targetOf, validLimits, WAKE_UP_MS, wakeKey } from "../src/control.js";
@@ -10,7 +15,9 @@ import {
   type EssConfig,
 } from "../src/devices.js";
 import { identify } from "../src/discover.js";
+import { EssHttp } from "../src/http.js";
 import { detectModel, firmwareBuild, parseHome } from "../src/readings.js";
+import { EssSession, LOGIN_PATH } from "../src/session.js";
 import { startFakeEss, type FakeEss, type FakeEssOptions } from "./fake-lg-ess.js";
 
 let fake: FakeEss | undefined;
@@ -402,6 +409,45 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     const result = await handle.test?.();
     expect(result).toMatchObject({ ok: false, message: { key: "lg-ess.test.failed" } });
     expect(String(result?.message.params?.error)).toMatch(/certificate/);
+  });
+});
+
+describe("LG ESS: Timeouts", () => {
+  const BATT = "/v1/user/setting/batt";
+  const WRITE = { backupmode: "on", backup_soc: "50", autocharge: "0" };
+
+  async function sessionFor(timeoutMs: number, sequenceMs?: number) {
+    fake = await startFakeEss({ model: "home-8-10" });
+    const { host, port, password } = fake;
+    const http = new EssHttp({ host, port, insecureTls: true, timeoutMs });
+    const { logger } = createTestLogger();
+    const session = new EssSession(http, { password, now: () => 0, logger, sequenceMs });
+    handles.push({ stop: () => http.close() });
+    return { fake, session };
+  }
+
+  it("bricht eine tröpfelnde Antwort nach dem Timeout ab, danach geht es weiter", async () => {
+    const { fake, session } = await sessionFor(400);
+    await session.call("POST", BATT);
+    fake.state.trickle = { path: BATT, ms: 100 };
+    await expect(session.call("POST", BATT)).rejects.toMatchObject({
+      ...{ kind: "network", message: "127.0.0.1 not reachable (timeout)" },
+    });
+    fake.state.trickle = null;
+    await expect(session.call("POST", BATT)).resolves.toMatchObject({ status: "success" });
+  });
+
+  it("abgelaufene Sitzung und langsame Anmeldung: kein zweiter Schreibbefehl nach dem Limit", async () => {
+    const { fake, session } = await sessionFor(5000, 400);
+    await session.call("POST", BATT);
+    fake.expireSession();
+    fake.state.requests.length = 0;
+    fake.state.trickle = { path: LOGIN_PATH, ms: 100 };
+    await expect(session.call("PUT", BATT, WRITE)).rejects.toThrow(/timeout/);
+    // Auch nach dem Ende der Anmeldung am Gerät folgt nichts mehr
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(fake.state.requests).toEqual([`PUT ${BATT}`, `PUT ${LOGIN_PATH}`]);
+    expect(fake.state.writes).toEqual([]);
   });
 });
 
