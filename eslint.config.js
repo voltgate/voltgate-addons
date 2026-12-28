@@ -22,6 +22,13 @@ const clockRules = {
       selector: "NewExpression[callee.name='Date'][arguments.length=0]",
       message: "Zeit über ctx.clock.now()",
     },
+    // Methoden von `Date` in der Zeitzone des Prozesses, nicht in der des Hauses
+    {
+      selector:
+        "CallExpression[callee.property.name=/^(get|set)(Hours|Minutes|Seconds|Date|Day|Month|FullYear)$/]",
+      message:
+        "Tage und Uhrzeiten mit dayOf, atLocalTime oder timeOfDay in der Zeitzone des Hauses",
+    },
   ],
 };
 
