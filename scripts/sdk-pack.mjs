@@ -55,6 +55,8 @@ try {
   if (packed.length !== PACKAGES.length) throw new Error("Nicht alle Pakete gepackt");
   await moveTarballs(packed);
   install(packed);
+  // Dateien aus Tarballs haben ein altes Datum: `tsc -b` hielte seinen Zwischenstand für aktuell
+  await rm(join(ROOT, "node_modules/.tsbuild"), { recursive: true, force: true });
   const summary = packed.map(({ id, version }) => `@voltgate/${id} ${version}`).join(", ");
   process.stdout.write(`vendor/: ${summary}\n`);
 } catch (err) {
