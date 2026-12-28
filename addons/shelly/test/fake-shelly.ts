@@ -32,6 +32,8 @@ export interface FakeShellyState {
   withoutOutput: boolean;
   /** Gen1 3EM: Felder je Phase überschreiben, z. B. `[{}, { is_valid: false }, {}]`; `undefined` löscht */
   phasePatches: Json[];
+  /** Pro 3EM: Fehlerlisten von `em:0`, z. B. `{ errors: ["phase_sequence"], b_errors: […] }` */
+  emErrors: Record<string, string[]>;
 }
 
 export interface FakeShelly {
@@ -53,7 +55,7 @@ export async function startFakeShelly(options: FakeShellyOptions): Promise<FakeS
     load: options.load ?? 100,
     energyWh: 1234.5,
     ...{ mac: MAC, errors: [] },
-    ...{ requests: [], withoutOutput: false, phasePatches: [] },
+    ...{ requests: [], withoutOutput: false, phasePatches: [], emErrors: {} },
   };
   const handler = options.gen === 2 ? new Gen2(options, id, state) : new Gen1(options, state);
   const server = createServer((req, res) => void handle(handler, req, res));
@@ -138,7 +140,7 @@ class Gen2 implements Handler {
     if (this.options.kind !== "em") return { "switch:0": sw, ...sys };
     return {
       ...sys,
-      "em:0": { id: 0, total_act_power: this.state.load },
+      "em:0": { id: 0, total_act_power: this.state.load, ...this.state.emErrors },
       "emdata:0": { id: 0, total_act: this.state.energyWh, total_act_ret: 42 },
     };
   }

@@ -1,6 +1,7 @@
 // Zustand und Messwerte lesen bzw. schalten, je nach Generation (Gen1 REST, Gen2+ RPC). Jede
 // Abfrage liefert auch die MAC (`sys.mac` bzw. `mac`) als Kennung; Schutzabschaltungen (Gen2+
-// `switch:<ch>.errors`, Gen1 `overpower`/`overtemperature`) sind Fehler
+// `switch:<ch>.errors`, Gen1 `overpower`/`overtemperature`) sind Fehler. Meldet ein Zähler (Gen2+)
+// Fehler, gilt der Wert nur, wenn Leistung und Strom nicht betroffen sind (`meterFlags`)
 import { ShellyError, type ShellyClient } from "./client.js";
 
 export interface SwitchReading {
@@ -19,6 +20,8 @@ export interface MeterReading {
   power: number;
   energyImport: number | null;
   energyExport: number | null;
+  /** Meldungen des Zählers, die den Wert nicht ungültig machen (nur Gen2+, fürs Log) */
+  flags: string[];
 }
 
 type Json = Record<string, unknown>;
@@ -100,8 +103,61 @@ export async function readMeter(client: ShellyClient, channel: number): Promise<
 
 type MeterValues = Omit<MeterReading, "mac">;
 
-/** EM (Pro 3EM, Summe), EM1 (Pro EM, EM Gen3), PM1 (Plus PM Mini) oder Switch mit Messung */
+/** Meldungen, bei denen Leistung oder Strom nicht stimmen (Shelly-API, `EM`/`EM1`/`PM1`/`Switch`) */
+const METER_FAILURES = new Set([
+  "power_meter_failure",
+  "ct_type_not_set",
+  "out_of_range:active_power",
+  "out_of_range:act_power",
+  "out_of_range:apower",
+  "out_of_range:current",
+]);
+
+export interface MeterFlags {
+  /** Der Messwert gilt nicht */
+  failures: string[];
+  /** Nur ein Hinweis (Spannung, Scheinleistung, Phasenfolge, Neutralleiter, Unbekanntes) */
+  notes: string[];
+}
+
+/** Fehlerlisten je Komponente; die Phase steht vor der Meldung (`b:out_of_range:current`) */
+const ERROR_LISTS = [
+  ["errors", ""],
+  ["a_errors", "a:"],
+  ["b_errors", "b:"],
+  ["c_errors", "c:"],
+  ["n_errors", "n:"],
+] as const;
+
+/** Meldungen des Zählers aus `Shelly.GetStatus`, getrennt nach ihrer Wirkung auf den Messwert */
+export function meterFlags(status: Json, channel: number): MeterFlags {
+  const component = obj(
+    status["em:0"] ??
+      status[`em1:${channel}`] ??
+      status[`pm1:${channel}`] ??
+      status[`switch:${channel}`],
+  );
+  const result: MeterFlags = { failures: [], notes: [] };
+  for (const [key, phase] of ERROR_LISTS) {
+    const list: unknown[] = Array.isArray(component[key]) ? component[key] : [];
+    for (const flag of list.map(String)) {
+      const failed = key !== "n_errors" && METER_FAILURES.has(flag);
+      result[failed ? "failures" : "notes"].push(`${phase}${flag}`);
+    }
+  }
+  return result;
+}
+
+/** Messwert mit den Hinweisen des Zählers; meldet er einen Fehler der Messung, wirft es */
 export function meterOfGen2(status: Json, channel: number): MeterValues {
+  const { failures, notes } = meterFlags(status, channel);
+  if (failures.length > 0)
+    throw new ShellyError("protocol", `Meter reports ${failures.join(", ")}`);
+  return { ...valuesOfGen2(status, channel), flags: notes };
+}
+
+/** EM (Pro 3EM, Summe), EM1 (Pro EM, EM Gen3), PM1 (Plus PM Mini) oder Switch mit Messung */
+function valuesOfGen2(status: Json, channel: number): MeterValues {
   const em = status["em:0"];
   if (em) {
     const data = obj(status["emdata:0"]);
@@ -119,7 +175,8 @@ export function meterOfGen2(status: Json, channel: number): MeterValues {
 function reading(power: unknown, energyImport: unknown, energyExport: unknown): MeterValues {
   const value = num(power);
   if (value === null) throw new ShellyError("protocol", "No meter with a power value");
-  return { power: value, energyImport: num(energyImport), energyExport: num(energyExport) };
+  const energy = { energyImport: num(energyImport), energyExport: num(energyExport) };
+  return { power: value, ...energy, flags: [] };
 }
 
 /**
@@ -133,11 +190,13 @@ export function meterOfGen1(status: Json, channel: number): MeterValues {
     const used = emeters.length === 3 ? emeters : [obj(emeters[channel])];
     const power = used.reduce((total, each, i) => total + checkedPower(each, `emeter ${i}`), 0);
     const sum = (key: string) => used.reduce((total, each) => total + (num(each[key]) ?? 0), 0);
-    return { power, energyImport: sum("total"), energyExport: sum("total_returned") };
+    const energy = { energyImport: sum("total"), energyExport: sum("total_returned") };
+    return { power, ...energy, flags: [] };
   }
   const meter = Array.isArray(status.meters) ? obj(status.meters[channel]) : {};
   const power = checkedPower(meter, `meter ${channel}`);
-  return { power, energyImport: wattMinutesToWh(num(meter.total)), energyExport: null };
+  const energyImport = wattMinutesToWh(num(meter.total));
+  return { power, energyImport, energyExport: null, flags: [] };
 }
 
 /** `power` einer Phase bzw. eines Kanals; ungültig (`is_valid: false`) oder fehlend wirft */

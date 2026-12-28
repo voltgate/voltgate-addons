@@ -86,7 +86,12 @@ function meterDevice(
   test: () => Promise<TestResult>,
 ) {
   const read = () => readMeter(client, config.channel ?? 0);
-  const poll = async () => publishMeter(ctx, await read());
+  const logFlags = flagsLogged(ctx.logger);
+  const poll = async () => {
+    const reading = await read();
+    logFlags(reading.flags);
+    publishMeter(ctx, reading);
+  };
   return polled(ctx, config, poll, () => ({ test }));
 }
 
@@ -115,6 +120,18 @@ function publishMeter(ctx: DeviceContext, reading: MeterReading): void {
     power: reading.power,
     ...defined({ energyImport, energyExport }),
   });
+}
+
+/** Hinweise des Zählers: eine Zeile, wenn sie beginnen oder sich ändern, eine am Ende */
+function flagsLogged(logger: Logger): (flags: string[]) => void {
+  const changes = changeLog(logger);
+  let active = false;
+  return (flags) => {
+    const options = { key: "flags", state: flags };
+    if (flags.length > 0) changes.warn("shelly meter flags", { flags: flags.join(", ") }, options);
+    else if (active) changes.info("shelly meter flags cleared", {}, options);
+    active = flags.length > 0;
+  };
 }
 
 /** Nur Werte, die das Gerät liefert */

@@ -1,10 +1,10 @@
-import { createTestDeviceContext, flushPromises } from "@voltgate/sdk/testing";
+import { createTestDeviceContext, FakeClock, flushPromises } from "@voltgate/sdk/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { baseUrl, parseInfo } from "../src/client.js";
 import { shelly, type ShellyConfig } from "../src/devices.js";
 import { digestHeader, digestResponse, parseChallenge } from "../src/digest.js";
 import { identify } from "../src/discover.js";
-import { meterOfGen1, meterOfGen2, wattMinutesToWh } from "../src/readings.js";
+import { meterFlags, meterOfGen1, meterOfGen2, wattMinutesToWh } from "../src/readings.js";
 import { startFakeShelly, type FakeShelly, type FakeShellyOptions } from "./fake-shelly.js";
 
 let fake: FakeShelly | undefined;
@@ -21,12 +21,13 @@ async function deviceFor(
   options: FakeShellyOptions,
   config: Partial<ShellyConfig> = {},
   provides = options.kind === "em" ? ["meter.power@1"] : BOTH,
+  clock = new FakeClock(),
 ) {
   fake = await startFakeShelly(options);
-  const ctx = createTestDeviceContext({ type: "shelly", provides });
+  const ctx = createTestDeviceContext({ type: "shelly", provides, clock });
   const full = { host: fake.host, port: fake.port, ...config };
   const handle = await shelly.create(ctx, full);
-  return { ctx, handle, fake };
+  return { ctx, handle, fake, clock };
 }
 
 /** Wartet auf die erste Abfrage (echte HTTP-Anfragen an den Fake) */
@@ -294,13 +295,86 @@ describe("Unvollständige Antworten", () => {
   it("3EM ohne Energiezähler an einer Phase bleibt gültig", () => {
     const phase = { power: 100, total: 10, total_returned: 1, is_valid: true };
     const status = { emeters: [phase, { power: 100, is_valid: true }, phase] };
-    expect(meterOfGen1(status, 0)).toEqual({ power: 300, energyImport: 20, energyExport: 2 });
+    expect(meterOfGen1(status, 0)).toEqual({
+      ...{ power: 300, energyImport: 20, energyExport: 2, flags: [] },
+    });
   });
 
   it("Gen1-PM mit is_valid: false meldet einen Fehler", () => {
     expect(() => meterOfGen1({ meters: [{ power: 5, is_valid: false }] }, 0)).toThrow(
       "meter 0 is not valid",
     );
+  });
+});
+
+describe("Fehlermeldungen eines Zählers (Gen2+)", () => {
+  it.each([
+    ["ct_type_not_set", { errors: ["ct_type_not_set"] }],
+    ["power_meter_failure", { errors: ["power_meter_failure"] }],
+    ["b:out_of_range:current", { b_errors: ["out_of_range:current"] }],
+  ])("Pro 3EM mit %s: Status error, kein neuer Wert", async (flag, emErrors) => {
+    const { ctx, handle, fake } = await deviceFor({ gen: 2, kind: "em", load: 900 });
+    fake.state.emErrors = emErrors;
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({
+      state: "error",
+      message: expect.stringContaining(flag),
+    });
+    expect(ctx.published.some((entry) => entry.capability === "meter.power@1")).toBe(false);
+    await handle.stop?.();
+  });
+
+  it("Hinweise lassen den Wert gelten: eine Zeile beim Beginn, eine beim Ende", async () => {
+    const { ctx, handle, fake, clock } = await deviceFor({ gen: 2, kind: "em", load: 900 });
+    const polls = () => ctx.published.filter((each) => each.capability === "meter.power@1").length;
+    const poll = async () => {
+      const before = polls();
+      clock.advance(5000);
+      for (let i = 0; i < 200 && polls() === before; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+        await flushPromises();
+      }
+      expect(polls()).toBe(before + 1);
+    };
+    await handle.start?.();
+    await settle(ctx);
+    fake.state.emErrors = { errors: ["phase_sequence"], a_errors: ["out_of_range:voltage"] };
+    await poll();
+    await poll();
+    expect(ctx.latest("meter.power@1").power).toBe(900);
+    expect(ctx.statuses.at(-1)?.state).toBe("ok");
+    fake.state.emErrors = {};
+    await poll();
+    await poll();
+    expect(ctx.lines.filter((line) => line.includes("shelly meter flags"))).toEqual([
+      'level=warn msg="shelly meter flags" flags="phase_sequence, a:out_of_range:voltage"',
+      'level=info msg="shelly meter flags cleared"',
+    ]);
+    await handle.stop?.();
+  });
+
+  it("trennt Fehler und Hinweise je Komponente und Phase", () => {
+    const em1 = { "em1:1": { act_power: 5, errors: ["out_of_range:act_power"] } };
+    expect(meterFlags(em1, 1)).toEqual({ failures: ["out_of_range:act_power"], notes: [] });
+    expect(() => meterOfGen2(em1, 1)).toThrow("Meter reports out_of_range:act_power");
+    const pm1 = { "pm1:0": { apower: 7, errors: ["out_of_range:apower", "out_of_range:voltage"] } };
+    expect(meterFlags(pm1, 0)).toEqual({
+      failures: ["out_of_range:apower"],
+      notes: ["out_of_range:voltage"],
+    });
+    const em = {
+      "em:0": {
+        total_act_power: 5,
+        a_errors: ["out_of_range:active_power", "out_of_range:aprt_power"],
+        n_errors: ["out_of_range:current"],
+        errors: ["neu"],
+      },
+    };
+    expect(meterFlags(em, 0)).toEqual({
+      failures: ["a:out_of_range:active_power"],
+      notes: ["neu", "a:out_of_range:aprt_power", "n:out_of_range:current"],
+    });
   });
 });
 
@@ -369,14 +443,15 @@ describe("Umrechnungen", () => {
       "em1:1": { act_power: 120 },
       "em1data:1": { total_act_energy: 5, total_act_ret_energy: 1 },
     };
-    expect(meterOfGen2(em1, 1)).toEqual({ power: 120, energyImport: 5, energyExport: 1 });
+    expect(meterOfGen2(em1, 1)).toMatchObject({ power: 120, energyImport: 5, energyExport: 1 });
     const pm1 = { "pm1:0": { apower: 7, aenergy: { total: 9 }, ret_aenergy: { total: 0 } } };
-    expect(meterOfGen2(pm1, 0)).toEqual({ power: 7, energyImport: 9, energyExport: 0 });
+    expect(meterOfGen2(pm1, 0)).toMatchObject({ power: 7, energyImport: 9, energyExport: 0 });
     expect(() => meterOfGen2({}, 0)).toThrow(/power value/);
     expect(meterOfGen1({ meters: [{ power: 3, total: 120 }] }, 0)).toEqual({
       power: 3,
       energyImport: 2,
       energyExport: null,
+      flags: [],
     });
   });
 
