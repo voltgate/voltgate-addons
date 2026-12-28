@@ -103,11 +103,11 @@ export function modelName(model: string): string {
 
 /**
  * „Verbindung testen“: Modell, Firmware, Protokoll, Kennung und ob die Steckdose misst; eine
- * Schutzabschaltung lässt den Test nicht scheitern
+ * Schutzabschaltung lässt den Test nicht scheitern. Meldet sich auch während der Wartezeit an
  */
 export async function testConnection(client: TapoClient): Promise<TestResult> {
   try {
-    const info = await client.deviceInfo();
+    const [, info] = await Promise.all([client.releaseLogin(), client.deviceInfo()]);
     return okResult(info, await client.measures(), client.protocol ?? "?");
   } catch (err) {
     const key = err instanceof DeviceError && err.kind === "auth" ? "auth" : "failed";

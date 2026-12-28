@@ -1,8 +1,8 @@
 // HTTP-POST an die Tapo-Firmware. Sie erkennt Header nur in üblicher Schreibweise
 // (`Content-Length`, nicht `content-length`) und antwortet sonst mit 400. fetch (undici) sendet
 // Header-Namen immer klein, node:http übernimmt die Schreibweise wie angegeben.
-// Übernommen aus evcc-addon-switches-tapo (src/server/tapo/http.ts); Timeout über den Socket
-// statt über einen globalen Timer, Content-Type wählbar (TPAP-Anmeldung sendet JSON)
+// Übernommen aus evcc-addon-switches-tapo (src/server/tapo/http.ts); Timeout für die
+// ganze Anfrage samt Antwort über `AbortSignal` statt über einen globalen Timer, Content-Type wählbar (TPAP-Anmeldung sendet JSON)
 import http, { type IncomingMessage } from "node:http";
 
 export interface PostResult {
@@ -19,19 +19,21 @@ export interface PostOptions {
 
 /** POST ohne Keep-Alive; Netzfehler und Timeout ergeben einen Error mit verständlicher Meldung */
 export function postBinary(url: string, body: Buffer, options: PostOptions): Promise<PostResult> {
+  const signal = AbortSignal.timeout(options.timeoutMs);
   return new Promise((resolve, reject) => {
+    // Nach dem Abbruch melden Anfrage bzw. Antwort nur „aborted“: stattdessen eine verständliche Meldung
+    const fail = (err: Error) =>
+      reject(signal.aborted ? new Error(`no response within ${options.timeoutMs / 1000} s`) : err);
     const req = http.request(url, {
+      signal,
       method: "POST",
       headers: headersFor(body, options),
       agent: false,
     });
-    req.setTimeout(options.timeoutMs, () =>
-      req.destroy(new Error(`no response within ${options.timeoutMs / 1000} s`)),
-    );
-    req.on("error", reject);
+    req.on("error", fail);
     req.on(
       "response",
-      (res) => void readAll(res).then((data) => resolve(toResult(res, data)), reject),
+      (res) => void readAll(res).then((data) => resolve(toResult(res, data)), fail),
     );
     req.end(body);
   });

@@ -8,13 +8,16 @@ export type TapoErrorKind = "network" | "forbidden" | "auth" | "protocol";
 
 export class TapoTransportError extends Error {
   override name = "TapoTransportError";
+  /** Das Gerät meldet eine Sperre nach zu vielen falschen Anmeldungen */
+  readonly locked: boolean;
 
   constructor(
     readonly kind: TapoErrorKind,
     message: string,
-    options?: ErrorOptions,
+    { locked = false, ...options }: ErrorOptions & { locked?: boolean } = {},
   ) {
     super(message, options);
+    this.locked = locked;
   }
 }
 

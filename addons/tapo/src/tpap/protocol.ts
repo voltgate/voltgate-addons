@@ -212,5 +212,6 @@ function locked(): TapoTransportError {
   return new TapoTransportError(
     "auth",
     "Device locked after too many failed logins, try again later",
+    { locked: true },
   );
 }

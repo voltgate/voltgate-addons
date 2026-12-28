@@ -1,7 +1,9 @@
-import { createTestDeviceContext, flushPromises, waitFor } from "@voltgate/sdk/testing";
+import { createTestDeviceContext, FakeClock, flushPromises, waitFor } from "@voltgate/sdk/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { TapoClient } from "../src/client.js";
 import { EMAIL_KEY, protocolKey, tapoPlug } from "../src/devices.js";
+import { TapoTransportError } from "../src/errors.js";
+import { LoginGuard } from "../src/login-guard.js";
 import { startFakeTapo, type FakeTapo, type FakeTapoOptions } from "./fake-tapo.js";
 
 let fake: FakeTapo | undefined;
@@ -185,6 +187,124 @@ describe("Tapo über TPAP", () => {
     fake = undefined;
     const client = new TapoClient({ address, email: "x", password: "y", now: () => 0 });
     await expect(client.getState()).rejects.toMatchObject({ kind: "network" });
+  });
+});
+
+describe("Wartezeit nach abgelehnten Anmeldungen", () => {
+  const PASSWORD = "geheim-falsch-4711";
+
+  /** Steckdose mit anderem Passwort, die alle 5 s abgefragt wird */
+  async function rejected(protocol: "KLAP" | "TPAP" = "KLAP", locked = false) {
+    fake = await startFakeTapo({ protocol, password: "anders" });
+    fake.state.locked = locked;
+    const clock = new FakeClock();
+    const ctx = createTestDeviceContext({ id: "keller", provides: BOTH, clock });
+    const { host, port, state } = fake;
+    const config = { host, port, email: "user@example.com", password: PASSWORD, pollInterval: 5 };
+    const handle = await tapoPlug.create(ctx, config);
+    const start = clock.now();
+    /** Abfragen im Takt bis `untilS` nach dem Start; liefert die Zeiten der Anmeldungen [s] */
+    const loginsUntil = async (untilS: number) => {
+      const times: number[] = [];
+      let logins = state.logins;
+      const note = () => {
+        if (state.logins > logins) times.push((clock.now() - start) / 1000);
+        logins = state.logins;
+      };
+      for (; (clock.now() - start) / 1000 < untilS; note()) {
+        const polls = ctx.statuses.length;
+        clock.advance(5000);
+        await settle(ctx, polls + 1);
+      }
+      return times;
+    };
+    await handle.start?.();
+    await settle(ctx);
+    return { ctx, handle, state, loginsUntil };
+  }
+
+  it("falsches Passwort, Abfrage alle 5 s: Anmeldungen nach 0, 30, 90, 210 und 450 s", async () => {
+    const { ctx, handle, state, loginsUntil } = await rejected();
+    expect(state.logins).toBe(1);
+    expect(await loginsUntil(600)).toEqual([30, 90, 210, 450]);
+    expect(ctx.statuses.at(-1)).toMatchObject({
+      state: "error",
+      message: expect.stringContaining("login rejected"),
+    });
+    const paused = ctx.lines.filter((line) => line.includes("tapo login paused"));
+    expect(paused).toHaveLength(5);
+    expect(paused[0]).toBe('level=warn msg="tapo login paused" retryMs=30000 locked=false');
+    expect(ctx.lines.join("\n")).not.toContain(PASSWORD);
+    await handle.stop?.();
+  });
+
+  it("gemeldete Sperre: nächster Versuch nach 15 min", async () => {
+    const { handle, loginsUntil } = await rejected("TPAP", true);
+    expect(await loginsUntil(1000)).toEqual([900]);
+    await handle.stop?.();
+  });
+
+  it("ein Schaltbefehl scheitert sofort, „Verbindung testen“ meldet sich an", async () => {
+    const { handle, state, loginsUntil } = await rejected();
+    await expect(handle.command?.("switch@1", "set", { on: true })).rejects.toThrow(
+      /login rejected/,
+    );
+    expect(state.logins).toBe(1);
+    expect(await handle.test?.()).toMatchObject({ ok: false, message: { key: "tapo.test.auth" } });
+    expect(state.logins).toBe(2);
+    // Der Fehlschlag des Tests verlängert die Wartezeit auf 60 s
+    expect(await loginsUntil(100)).toEqual([60]);
+    await handle.stop?.();
+  });
+});
+
+describe("LoginGuard", () => {
+  const auth = (locked = false) => new TapoTransportError("auth", "abgelehnt", { locked });
+
+  it("verdoppelt bis 15 min, Erfolg setzt zurück", () => {
+    const guard = new LoginGuard();
+    const waits = [1, 2, 3, 4, 5, 6, 7].map(() => {
+      guard.failed(auth(), 0);
+      const seconds = [30, 60, 120, 240, 480, 900].find((s) => !blocked(guard, s * 1000));
+      return seconds;
+    });
+    expect(waits).toEqual([30, 60, 120, 240, 480, 900, 900]);
+    guard.succeeded();
+    expect(blocked(guard, 0)).toBe(false);
+    guard.failed(auth(), 0);
+    expect(blocked(guard, 29_999)).toBe(true);
+    expect(blocked(guard, 30_000)).toBe(false);
+  });
+
+  it("Netzfehler ergeben keine Wartezeit", () => {
+    const guard = new LoginGuard();
+    guard.failed(new TapoTransportError("network", "timeout"), 0);
+    expect(blocked(guard, 0)).toBe(false);
+  });
+
+  function blocked(guard: LoginGuard, now: number): boolean {
+    try {
+      guard.check(now);
+      return false;
+    } catch {
+      return true;
+    }
+  }
+});
+
+describe("Timeout der ganzen Anfrage", () => {
+  it("bricht eine tröpfelnde Antwort ab; danach ist die Steckdose wieder nutzbar", async () => {
+    fake = await startFakeTapo({ protocol: "KLAP" });
+    fake.state.trickleMs = 100;
+    const client = new TapoClient({
+      ...{ address: fake.address, email: "user@example.com", password: "geheim" },
+      ...{ now: () => 0, timeoutMs: 400 },
+    });
+    await expect(client.getState()).rejects.toMatchObject({
+      ...{ kind: "network", message: "Plug not reachable: no response within 0.4 s" },
+    });
+    fake.state.trickleMs = 0;
+    await expect(client.getState()).resolves.toMatchObject({ on: false });
   });
 });
 

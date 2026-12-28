@@ -48,6 +48,12 @@ export interface FakeTapoState {
   calls: string[];
   /** Mit `true` antwortet KLAP mit gültig verschlüsselten Binärdaten statt JSON */
   garbled: boolean;
+  /** Mit `true` lehnt TPAP jede Anmeldung mit der Sperre -2101 ab */
+  locked: boolean;
+  /** Antworten Byte für Byte in diesem Abstand [ms]; 0 = sofort */
+  trickleMs: number;
+  /** Anmeldungen seit dem Start (`klap.handshake1` bzw. `tpap.pake_register`) */
+  logins: number;
   /** Vergisst alle Sitzungen (wie nach einem Neustart des Geräts) */
   dropSessions(): void;
 }
@@ -78,7 +84,18 @@ async function handle(device: FakeDevice, req: IncomingMessage, res: ServerRespo
   const [status, body, headers] = device.answer(req, Buffer.concat(chunks));
   const data = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
   res.writeHead(status, headers ?? {});
-  res.end(data);
+  if (device.state.trickleMs > 0) await trickle(res, data, device.state.trickleMs);
+  else res.end(data);
+}
+
+/** Sendet ein Byte je `ms`, bis der Client die Verbindung schließt */
+async function trickle(res: ServerResponse, data: Buffer, ms: number): Promise<void> {
+  for (const byte of data) {
+    if (res.destroyed) return;
+    res.write(Buffer.from([byte]));
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  res.end();
 }
 
 const sha256 = (...parts: Uint8Array[]) =>
@@ -104,7 +121,7 @@ class FakeDevice {
       mac: "AA-BB-CC-DD-EE-FF",
       ...{ energyPower: true, currentPower: true },
       info: {},
-      garbled: false,
+      ...{ garbled: false, locked: false, trickleMs: 0, logins: 0 },
       calls: [],
       dropSessions: () => {
         this.klap = null;
@@ -157,6 +174,7 @@ class FakeDevice {
     if (this.options.protocol === "TPAP") return [403, Buffer.alloc(0)];
     const hash = userHash(this.email, this.password);
     if (step === "handshake1") {
+      this.state.logins++;
       const remote = randomBytes(16);
       this.klap = { local: body, remote, keys: deriveKeys(body, remote, hash), ready: false };
       const reply = Buffer.concat([remote, serverHash(body, remote, hash)]);
@@ -180,6 +198,8 @@ class FakeDevice {
   private tpapLogin(request: Json): Json {
     const params = request.params as Json;
     this.state.calls.push(`tpap.${String(params.sub_method)}`);
+    if (params.sub_method === "pake_register") this.state.logins++;
+    if (this.state.locked && params.sub_method !== "discover") return { error_code: -2101 };
     if (params.sub_method === "discover") {
       const tpap = { tls: 0, dac: 0, noc: 0, pake: [2], port: 80 };
       return { error_code: 0, result: { sub_method: "discover", mac: "AABBCCDDEEFF", tpap } };

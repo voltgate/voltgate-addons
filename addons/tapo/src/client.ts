@@ -4,6 +4,7 @@
 // MAC als Kennung und Schutzabschaltungen aus `get_device_info`
 import { changeLog, type ChangeLog, type Logger } from "@voltgate/sdk/worker";
 import { errorMessage, isRecord, TapoTransportError } from "./errors.js";
+import { LoginGuard } from "./login-guard.js";
 import { openSession } from "./protocol.js";
 import type { ProtocolName, SessionOptions, TapoSession } from "./session.js";
 
@@ -80,10 +81,12 @@ export class TapoClient {
   private queue: Promise<unknown> = Promise.resolve();
   private protocolName: ProtocolName | undefined;
   private readonly changes: ChangeLog | null;
+  private readonly guard: LoginGuard;
 
   constructor(private readonly opts: TapoClientOptions) {
     this.protocolName = opts.protocol;
     this.changes = opts.logger ? changeLog(opts.logger) : null;
+    this.guard = new LoginGuard(opts.logger);
   }
 
   /** Protokoll der aktuellen bzw. letzten Sitzung */
@@ -122,6 +125,14 @@ export class TapoClient {
   /** Modell, Name (in der App vergeben, Base64) und Firmware */
   deviceInfo(): Promise<DeviceInfo> {
     return this.run(async () => infoOf(await this.call("get_device_info")));
+  }
+
+  /**
+   * Beendet die Wartezeit nach abgelehnten Anmeldungen („Verbindung testen“). In der Reihe der
+   * Anfragen, damit eine laufende Abfrage den nächsten Versuch nicht wieder sperrt
+   */
+  releaseLogin(): Promise<void> {
+    return this.run(() => Promise.resolve(this.guard.release()));
   }
 
   /**
@@ -191,13 +202,26 @@ export class TapoClient {
   private async ensureSession(): Promise<TapoSession> {
     if (this.session && !this.session.expired) return this.session;
     this.session = null;
-    const options = { ...this.opts, timeoutMs: this.opts.timeoutMs ?? TIMEOUT_MS };
-    const session = await openSession(options, this.protocolName, this.opts.logger);
+    const session = await this.signIn();
     if (session.protocol !== this.protocolName) this.opts.onProtocol?.(session.protocol);
     this.protocolName = session.protocol;
     this.session = session;
     this.opts.onLogin?.();
     return session;
+  }
+
+  /** Anmeldung; nach einer Ablehnung wartet die nächste (`LoginGuard`) */
+  private async signIn(): Promise<TapoSession> {
+    this.guard.check(this.opts.now());
+    const options = { ...this.opts, timeoutMs: this.opts.timeoutMs ?? TIMEOUT_MS };
+    try {
+      const session = await openSession(options, this.protocolName, this.opts.logger);
+      this.guard.succeeded();
+      return session;
+    } catch (err) {
+      this.guard.failed(err, this.opts.now());
+      throw err;
+    }
   }
 
   /** Sequenznummern verlangen eine Anfrage nach der anderen; Fehler werden zu DeviceError */
