@@ -13,7 +13,7 @@
     "pollInterval": "Poll interval"
   },
   "help": {
-    "host": "IP address or name of the wallbox in the local network. If the wallbox falls back to neutral (unplugging, restart), voltgate restores pause or charging."
+    "host": "IP address or name of the wallbox in the local network. If the wallbox falls back to neutral (unplugging, restart), voltgate restores pause or charging. If you set neutral in the go-e app while a car is plugged in, do it twice within 10 minutes and voltgate leaves it that way."
   },
   "test": {
     "ok": "go-e {model} reached, serial {serial}, firmware {fw}, with phase switching",

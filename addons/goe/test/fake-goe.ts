@@ -25,6 +25,8 @@ export interface FakeGoeState {
   psm: number;
   /** Seriennummer (`sse`) */
   sse: string;
+  /** Neustart-Zähler; mit `null` fehlt der Schlüssel in der Antwort */
+  rbc: number | null;
   /** So viele Abfragen dauert die Pause nach einem Phasenwechsel unter Last noch */
   pauseReads: number;
   energyWh: number;
@@ -42,6 +44,8 @@ export interface FakeGoe {
   plugIn(): void;
   unplug(): void;
   finish(): void;
+  /** Neustart bzw. Stromausfall: `rbc` + 1, `frc` neutral, das Auto bleibt angesteckt */
+  reboot(): void;
   /** Aktuelle Ladeleistung in W */
   power(): number;
   close(): Promise<void>;
@@ -54,7 +58,7 @@ export async function startFakeGoe(options: FakeGoeOptions = {}): Promise<FakeGo
   const ama = options.maxCurrent ?? 16;
   const state: FakeGoeState = {
     ...{ plugged: false, full: false, frc: 0, amp: ama, ama, mca: 6, psm: 2, sse: "123456" },
-    pauseReads: 0,
+    ...{ rbc: 1, pauseReads: 0 },
     ...{ energyWh: 5000, sessionWh: 0, requests: [], readOnly: false },
   };
   const charger = new Charger(state, options);
@@ -68,6 +72,7 @@ export async function startFakeGoe(options: FakeGoeOptions = {}): Promise<FakeGo
     plugIn: () => charger.update(() => Object.assign(state, { plugged: true, sessionWh: 0 })),
     unplug: () =>
       charger.update(() => Object.assign(state, { plugged: false, full: false, frc: 0 })),
+    reboot: () => charger.update(() => Object.assign(state, { frc: 0, rbc: (state.rbc ?? 0) + 1 })),
     finish: () => charger.update(() => (state.full = true)),
     power: () => charger.power(),
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
@@ -124,8 +129,9 @@ class Charger {
     const meter = { eto: Math.round(state.energyWh), pnp: this.phases, modelStatus };
     const info = { typ: "go-eCharger", sse: state.sse, fwv: "56.8" };
     const psm = this.options.phaseSwitch === false ? {} : { psm: state.psm };
+    const counter = state.rbc === null ? {} : { rbc: state.rbc };
     if (state.pauseReads > 0) state.pauseReads--;
-    return { ...base, ...extra, ...meter, ...info, ...psm };
+    return { ...base, ...extra, ...meter, ...info, ...psm, ...counter };
   }
 
   set(query: URLSearchParams): Record<string, unknown> {

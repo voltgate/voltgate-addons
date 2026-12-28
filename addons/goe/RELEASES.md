@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Setzt du in der go-e-App bei angestecktem Auto „Neutral“, stellt voltgate den letzten Zustand
+  einmal wieder her. Setzt du es innerhalb von 10 Minuten noch einmal, bleibt es dabei. Nach dem
+  Abstecken und nach einem Neustart der Wallbox stellt voltgate Pause bzw. Laden wie bisher wieder her
+- Antwortet unter der Adresse eine andere Wallbox, schreibt voltgate auch beim Wiederherstellen
+  nichts mehr an sie
+
 ## 1.3.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welchen Zustand die Wallbox

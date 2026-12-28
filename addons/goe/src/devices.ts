@@ -1,25 +1,26 @@
 // Gerätetyp `goe-charger`: Freigabe (`frc`), Ladestrom (`amp`, nur ganze Ampere in `mca`…`ama`),
 // Phasen (`psm`, nur wenn der Test sie erkannt hat) und Zähler; Kennung ist die Seriennummer `sse`.
 // Fällt `frc` auf Neutral (Abstecken, Neustart, Stromausfall), stellt das Addon das zuletzt
-// beobachtete `frc` wieder her, bevor es meldet (`ForceMemory`, → QC-016).
+// beobachtete `frc` wieder her, bevor es meldet, aber erst nach der Kennung und nur an derselben
+// Wallbox (`ForceMemory`).
 import {
   changeLog,
   polledDevice,
-  type AddonKv,
   type ChangeLog,
   type DeviceContext,
   type DeviceType,
   type LogFields,
-  type Logger,
   type TestResult,
 } from "@voltgate/sdk/worker";
 import { GoeClient, GoeError, type GoeStatus } from "./client.js";
+import { ForceMemory } from "./force-memory.js";
 import {
   FORCE_NEUTRAL,
   FORCE_OFF,
   FORCE_ON,
   parseStatus,
   PHASES_PSM,
+  serialOf,
   STATUS_KEYS,
 } from "./readings.js";
 
@@ -40,7 +41,7 @@ export function clientOf(config: GoeConfig): GoeClient {
 export const goeCharger: DeviceType<GoeConfig> = {
   async create(ctx, config) {
     const client = clientOf(config);
-    const memory = await ForceMemory.load(ctx.addon.kv, ctx.id, config.host, ctx.logger);
+    const memory = await ForceMemory.load(ctx.addon.kv, ctx.id, ctx.logger);
     const charger = new GoeCharger(ctx, client, memory);
     const intervalMs = (config.pollInterval ?? DEFAULT_POLL_S) * 1000;
     return polledDevice(
@@ -71,11 +72,15 @@ class GoeCharger {
   }
 
   async poll(): Promise<void> {
-    const status = await this.restored(await this.client.status(STATUS_KEYS));
+    const answer = await this.client.status(STATUS_KEYS);
+    // Kennung vor jedem Schreiben: Der Core sperrt damit Befehle an ein anderes Gerät (→ ADR-009)
+    const serial = serialOf(answer);
+    if (serial !== null) this.ctx.identity(serial);
+    const status = await this.restored(answer);
     this.last = status;
     // Rohzustand ohne Messwerte (`nrg`, `wh`, `eto`), damit nur ein Wechsel eine Zeile schreibt
     this.changes.debug("goe status", logFieldsOf(status, LOGGED_STATUS_KEYS));
-    await this.memory.remember(status.frc, "poll");
+    await this.memory.remember(status.frc, status, "poll");
     publish(this.ctx, status, this.phases);
   }
 
@@ -85,67 +90,37 @@ class GoeCharger {
     const limits = "amp" in values ? logFieldsOf(status, ["mca", "ama"]) : {};
     this.ctx.logger.debug("goe set", { ...values, ...limits });
     await this.client.set(values);
-    await this.memory.remember(values.frc, "command");
+    await this.memory.remember(values.frc, status, "command");
   }
 
   /**
-   * `frc` auf Neutral und ein gemerkter Wert: zurückschreiben und neu lesen, damit der Core keinen
-   * Wechsel ohne Befehl sieht. Scheitert das Schreiben, wirft es (`polledDevice` setzt `error`, die
-   * nächste Abfrage versucht es erneut).
+   * `frc` auf Neutral: Vorgabe zurückschreiben und neu lesen, damit der Core keinen Wechsel ohne
+   * Befehl sieht, oder das Neutral als Bedienung annehmen (`ForceMemory.onNeutral`). Scheitert das
+   * Schreiben oder bleibt `frc` neutral, wirft es (`polledDevice` setzt `error`, die nächste Abfrage
+   * versucht es erneut).
    */
   private async restored(status: GoeStatus): Promise<GoeStatus> {
-    const frc = this.memory.get();
-    if (status.frc !== FORCE_NEUTRAL || frc === null) return status;
+    if (status.frc !== FORCE_NEUTRAL) return status;
+    const outcome = await this.memory.onNeutral(status, this.ctx.clock.now());
+    if (outcome === "none") return status;
+    if (outcome === "accept") {
+      this.changes.info("go-e neutral accepted", {}, { key: FORCE_LOG, state: outcome });
+      return status;
+    }
+    const { restore: frc, cause } = outcome;
     await this.client.set({ frc });
-    this.ctx.logger.warn("go-e force state restored", { frc, reason: "frc reset to neutral" });
-    return this.client.status(STATUS_KEYS);
+    const next = await this.client.status(STATUS_KEYS);
+    if (next.frc === FORCE_NEUTRAL)
+      throw new GoeError("protocol", `frc is still neutral after writing ${frc}`);
+    this.memory.restored(cause, this.ctx.clock.now());
+    const fields = { frc, cause };
+    this.changes.info("go-e force state restored", fields, { key: FORCE_LOG, state: cause });
+    return next;
   }
 }
 
-/** Gespeichert im KV unter `frc.<id>`; gilt nur für denselben Host */
-interface StoredForce {
-  host: string;
-  frc: number;
-}
-
-/**
- * Zuletzt beobachtetes `frc` ∈ {1, 2} (aus Abfragen und Befehlen, auch nach einer Schaltung in der
- * go-e-App) im Speicher; ins KV nur bei einer Änderung, denn die Abfrage läuft alle 2 s
- */
-export class ForceMemory {
-  private value: number | null = null;
-
-  private constructor(
-    private readonly kv: AddonKv,
-    private readonly key: string,
-    private readonly host: string,
-    private readonly logger: Logger,
-  ) {}
-
-  /** Lädt den Eintrag einmal; ein Eintrag mit anderem Host gilt nicht */
-  static async load(kv: AddonKv, id: string, host: string, logger: Logger): Promise<ForceMemory> {
-    const memory = new ForceMemory(kv, `frc.${id}`, host, logger);
-    const stored = await kv.get<StoredForce>(memory.key);
-    if (stored?.host === host && isForced(stored.frc)) memory.value = stored.frc;
-    return memory;
-  }
-
-  get(): number | null {
-    return this.value;
-  }
-
-  /** `source`: woher der Wert kommt (Abfrage bzw. eigener Befehl) */
-  async remember(frc: unknown, source: "poll" | "command"): Promise<void> {
-    if (!isForced(frc) || frc === this.value) return;
-    this.value = frc;
-    this.logger.debug("goe force remembered", { frc, source });
-    await this.kv.set(this.key, { host: this.host, frc } satisfies StoredForce);
-  }
-}
-
-function isForced(frc: unknown): frc is number {
-  return frc === FORCE_OFF || frc === FORCE_ON;
-}
+/** Gemeinsamer Zustand der Logzeilen zu `frc`: eine Zeile je Wechsel der Ursache */
+const FORCE_LOG = "goe force";
 
 const PHASES = "charger.phases@1";
 
@@ -166,8 +141,6 @@ function logFieldsOf(status: GoeStatus, keys: readonly string[]): LogFields {
 /** `phases` = `false`: Verbindung ohne `charger.phases@1` (keine Umschaltung erkannt) */
 function publish(ctx: DeviceContext, status: Record<string, unknown>, phases: boolean): void {
   const reading = parseStatus(status);
-  if (typeof status.sse === "string" || typeof status.sse === "number")
-    ctx.identity(String(status.sse));
   ctx.publish("charger@1", reading.charger);
   ctx.publish("meter.power@1", reading.meter);
   if (phases && reading.phases !== null) ctx.publish(PHASES, { phases: reading.phases });

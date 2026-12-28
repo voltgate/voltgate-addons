@@ -16,11 +16,13 @@ export const STATUS_KEYS = [
   "pnp",
   "modelStatus",
   "sse",
+  "rbc",
 ] as const;
 
 export type ChargerStatus = "idle" | "connected" | "charging" | "complete" | "error";
 
 /** `car`: Unknown/Error=0, Idle=1, Charging=2, WaitCar=3, Complete=4, Error=5 */
+export const CAR_IDLE = 1;
 const CAR_STATES: Record<number, ChargerStatus> = {
   1: "idle",
   2: "charging",
@@ -59,11 +61,18 @@ export function chargerStatus(car: unknown): ChargerStatus {
 
 /**
  * Freigegeben ist die Wallbox mit `frc=2`, bei `frc=0` entscheidet ihre eigene Logik (`alw`). Fällt
- * `frc` von 1 oder 2 auf 0 (Abstecken, Neustart), stellt `devices.ts` den gemerkten Wert vor der
- * Meldung wieder her; `alw` gilt also nur, solange voltgate noch kein `frc` beobachtet hat.
+ * `frc` von 1 oder 2 auf 0, stellt `devices.ts` den gemerkten Wert vor der Meldung wieder her. `alw`
+ * gilt also nur, solange voltgate an dieser Wallbox noch kein `frc` beobachtet hat oder der Nutzer
+ * Neutral mit angestecktem Auto zweimal gewählt hat (`ForceMemory`).
  */
 export function isEnabled(status: GoeStatus): boolean {
   return status.frc === FORCE_ON || (status.frc !== FORCE_OFF && status.alw === true);
+}
+
+/** Seriennummer (`sse`) als Kennung oder `null`, wenn die Antwort keine enthält */
+export function serialOf(status: GoeStatus): string | null {
+  const { sse } = status;
+  return typeof sse === "string" || typeof sse === "number" ? String(sse) : null;
 }
 
 export function phasesOf(status: GoeStatus): 1 | 3 | null {

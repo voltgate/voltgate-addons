@@ -31,10 +31,10 @@ async function deviceAt(goe: FakeGoe, kv: Record<string, unknown> = {}) {
   return { ctx, handle, fake: goe };
 }
 
-/** Nächste Abfrage im Takt (2 s) und warten, bis sie fertig ist */
-async function nextPoll(ctx: ReturnType<typeof createTestDeviceContext>) {
+/** Nächste Abfrage nach `ms` (Standard: Takt 2 s) und warten, bis sie fertig ist */
+async function nextPoll(ctx: ReturnType<typeof createTestDeviceContext>, ms = 2000) {
   const count = ctx.statuses.length + 1;
-  (ctx.clock as FakeClock).advance(2000);
+  (ctx.clock as FakeClock).advance(ms);
   await settle(ctx, count);
 }
 
@@ -316,7 +316,7 @@ describe("go-e: frc nach Abstecken wiederherstellen", () => {
     expect(reported.length).toBeGreaterThan(0);
     expect(reported.every((entry) => entry.values.enabled === false)).toBe(true);
     expect(ctx.lines.filter((line) => line.includes("go-e force state restored"))).toHaveLength(1);
-    expect(ctx.kvData.get("frc.test-device")).toEqual({ host: fake.host, frc: 1 });
+    expect(ctx.kvData.get("frc.test-device")).toEqual({ serial: "123456", frc: 1, rbc: 1 });
     await handle.stop?.();
   });
 
@@ -335,15 +335,10 @@ describe("go-e: frc nach Abstecken wiederherstellen", () => {
     await handle.stop?.();
   });
 
-  it("stellt nach einem Neustart des Addons aus dem KV wieder her, nur für denselben Host", async () => {
+  it("stellt nach einem Neustart des Addons aus dem KV wieder her", async () => {
     const goe = (fake = await startFakeGoe());
-    const other = await deviceAt(goe, { "frc.test-device": { host: "10.0.0.9", frc: 1 } });
-    await other.handle.start?.();
-    await settle(other.ctx);
-    await other.handle.stop?.();
-    expect(goe.state.frc).toBe(0);
-    expect(setRequests(goe)).toEqual([]);
-    const { ctx, handle } = await deviceAt(goe, { "frc.test-device": { host: goe.host, frc: 1 } });
+    const stored = { serial: "123456", frc: 1, rbc: 1 };
+    const { ctx, handle } = await deviceAt(goe, { "frc.test-device": stored });
     await handle.start?.();
     await settle(ctx);
     expect(goe.state.frc).toBe(1);
@@ -351,15 +346,25 @@ describe("go-e: frc nach Abstecken wiederherstellen", () => {
     await handle.stop?.();
   });
 
+  it("schreibt mit einem KV-Eintrag im alten Format (Host statt Seriennummer) nichts", async () => {
+    const goe = (fake = await startFakeGoe());
+    const { ctx, handle } = await deviceAt(goe, { "frc.test-device": { host: goe.host, frc: 1 } });
+    await handle.start?.();
+    await settle(ctx);
+    expect(goe.state.frc).toBe(0);
+    expect(setRequests(goe)).toEqual([]);
+    await handle.stop?.();
+  });
+
   it("schreibt dasselbe frc nur einmal ins KV", async () => {
-    const { ctx, handle, fake } = await deviceFor();
+    const { ctx, handle } = await deviceFor();
     const set = vi.spyOn(ctx.addon.kv, "set");
     await handle.start?.();
     await settle(ctx);
     await handle.command?.("charger@1", "enable", { enabled: true });
     for (let i = 0; i < 5; i++) await nextPoll(ctx);
     expect(set).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("frc.test-device", { host: fake.host, frc: 2 });
+    expect(set).toHaveBeenCalledWith("frc.test-device", { serial: "123456", frc: 2, rbc: 1 });
     await handle.stop?.();
   });
 
@@ -389,6 +394,147 @@ describe("go-e: frc nach Abstecken wiederherstellen", () => {
     await nextPoll(ctx);
     expect(ctx.statuses.at(-1)).toEqual({ state: "ok", message: undefined });
     expect(fake.state.frc).toBe(1);
+    await handle.stop?.();
+  });
+});
+
+const restoredLines = (ctx: ReturnType<typeof createTestDeviceContext>) =>
+  ctx.lines.filter((line) => line.includes("go-e force state restored"));
+
+/** Angestecktes Auto, von voltgate pausiert (`frc` = 1); `writes` zählt ab hier */
+async function pausedWithCar(options: FakeGoeOptions = {}, rbc: number | null = 1) {
+  const device = await deviceFor(options);
+  device.fake.state.rbc = rbc;
+  await device.handle.start?.();
+  await settle(device.ctx);
+  device.fake.plugIn();
+  await device.handle.command?.("charger@1", "enable", { enabled: false });
+  device.fake.state.requests.length = 0;
+  return { ...device, writes: () => setRequests(device.fake) };
+}
+
+describe("go-e: Vorgabe nur für dieselbe Wallbox", () => {
+  it("schreibt nie an eine andere Seriennummer und meldet deren Kennung", async () => {
+    const { ctx, handle, fake, writes } = await pausedWithCar();
+    Object.assign(fake.state, { sse: "999999", frc: 0 });
+    await nextPoll(ctx);
+    expect(writes()).toEqual([]);
+    expect(ctx.identities.at(-1)).toBe("999999");
+    fake.state.frc = 2;
+    await nextPoll(ctx);
+    Object.assign(fake.state, { sse: "123456", frc: 0 });
+    await nextPoll(ctx);
+    expect(writes()).toEqual([]);
+    expect(fake.state.frc).toBe(0);
+    await handle.stop?.();
+  });
+
+  it("meldet die Kennung, bevor es schreibt", async () => {
+    const { ctx, handle, fake } = await pausedWithCar();
+    const order: string[] = [];
+    vi.spyOn(ctx, "identity").mockImplementation(() => {
+      order.push(`identity, Schreibbefehle: ${setRequests(fake).length}`);
+    });
+    fake.unplug();
+    await nextPoll(ctx);
+    expect(order).toEqual(["identity, Schreibbefehle: 0"]);
+    expect(setRequests(fake)).toEqual(["/api/set?frc=1"]);
+    await handle.stop?.();
+  });
+});
+
+describe("go-e: Neutral mit angestecktem Auto", () => {
+  it("stellt nach einem Neustart der Wallbox immer wieder her, auch zweimal binnen 10 min", async () => {
+    const { ctx, handle, fake, writes } = await pausedWithCar();
+    for (let i = 0; i < 2; i++) {
+      fake.reboot();
+      await nextPoll(ctx, 60_000);
+      expect(fake.state.frc).toBe(1);
+    }
+    expect(writes()).toHaveLength(2);
+    expect(restoredLines(ctx)).toEqual([
+      'level=info msg="go-e force state restored" frc=1 cause=reboot',
+    ]);
+    await handle.stop?.();
+  });
+
+  it("stellt das erste Neutral wieder her und nimmt ein zweites nach 5 min an", async () => {
+    const { ctx, handle, fake, writes } = await pausedWithCar();
+    fake.state.frc = 0;
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(1);
+    fake.state.frc = 0;
+    await nextPoll(ctx, 5 * 60_000);
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(0);
+    expect(writes()).toHaveLength(1);
+    expect(ctx.latest("charger@1")).toMatchObject({ enabled: true, status: "charging" });
+    expect(ctx.kvData.has("frc.test-device")).toBe(false);
+    expect(ctx.lines).toContain('level=info msg="go-e force state restored" frc=1 cause=neutral');
+    expect(ctx.lines.filter((line) => line.includes("go-e neutral accepted"))).toHaveLength(1);
+    await handle.stop?.();
+  });
+
+  it("stellt ein zweites Neutral nach 11 min wieder her", async () => {
+    const { ctx, handle, fake, writes } = await pausedWithCar();
+    fake.state.frc = 0;
+    await nextPoll(ctx);
+    fake.state.frc = 0;
+    await nextPoll(ctx, 11 * 60_000);
+    expect(fake.state.frc).toBe(1);
+    expect(writes()).toHaveLength(2);
+    await handle.stop?.();
+  });
+
+  it("zählt eine gescheiterte Wiederherstellung nicht als erstes Neutral", async () => {
+    const { ctx, handle, fake } = await pausedWithCar();
+    Object.assign(fake.state, { frc: 0, readOnly: true });
+    await nextPoll(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({ state: "error" });
+    fake.state.readOnly = false;
+    await nextPoll(ctx);
+    expect(ctx.statuses.at(-1)).toMatchObject({ state: "ok" });
+    expect(fake.state.frc).toBe(1);
+    expect(ctx.lines.some((line) => line.includes("go-e neutral accepted"))).toBe(false);
+    await handle.stop?.();
+  });
+
+  it("beginnt nach einem Befehl des Core von vorn", async () => {
+    const { ctx, handle, fake } = await pausedWithCar();
+    fake.state.frc = 0;
+    await nextPoll(ctx);
+    await handle.command?.("charger@1", "enable", { enabled: false });
+    fake.state.frc = 0;
+    await nextPoll(ctx);
+    expect(fake.state.frc).toBe(1);
+    await handle.stop?.();
+  });
+
+  it("stellt ohne den Zähler rbc immer wieder her", async () => {
+    const { ctx, handle, fake } = await pausedWithCar({}, null);
+    for (let i = 0; i < 3; i++) {
+      fake.state.frc = 0;
+      await nextPoll(ctx);
+      expect(fake.state.frc).toBe(1);
+    }
+    expect(restoredLines(ctx)).toEqual([
+      'level=info msg="go-e force state restored" frc=1 cause=noCounter',
+    ]);
+    await handle.stop?.();
+  });
+
+  it("loggt tägliches Abstecken nur einmal", async () => {
+    const { ctx, handle, fake } = await pausedWithCar();
+    for (let day = 0; day < 4; day++) {
+      fake.unplug();
+      await nextPoll(ctx);
+      expect(fake.state.frc).toBe(1);
+      fake.plugIn();
+      await nextPoll(ctx, 24 * 3_600_000);
+    }
+    expect(restoredLines(ctx)).toEqual([
+      'level=info msg="go-e force state restored" frc=1 cause=unplugged',
+    ]);
     await handle.stop?.();
   });
 });
