@@ -23,6 +23,12 @@ export interface FakeTibberState {
   inits: number;
   /** Close-Code, mit dem die nächsten `connection_init` abgelehnt werden (z. B. 4429) */
   rejectInit: number | null;
+  /** Das Zuhause hat keinen Vertrag (`currentSubscription: null`) */
+  withoutPrices: boolean;
+  /** Jede Abfrage antwortet mit diesem GraphQL-Fehler */
+  apiError: string | null;
+  /** Jedes Abo antwortet mit `error` und diesem Payload */
+  subscribeError: unknown;
 }
 
 export interface FakeTibber {
@@ -46,6 +52,7 @@ export async function startFakeTibber(init: Partial<FakeTibberState> = {}): Prom
   const state: FakeTibberState = {
     ...{ token: "secret-token", homeId: "home-1", pulse: true, today: [], tomorrow: [] },
     ...{ queries: [], inits: 0, rejectInit: null },
+    ...{ withoutPrices: false, apiError: null, subscribeError: null },
     ...init,
   };
   const subscribers: Subscriber[] = [];
@@ -91,6 +98,8 @@ async function graphql(
   state.queries.push(name);
   if (req.headers.authorization !== `Bearer ${state.token}`)
     return json(res, 401, { errors: [{ message: "unauthorized" }] });
+  if (state.apiError !== null)
+    return json(res, 200, { data: null, errors: [{ message: state.apiError }] });
   if (name === "Prices")
     return json(res, 200, { data: { viewer: { homes: [pricesHome(state)] } } });
   const homes = [{ id: state.homeId, features: { realTimeConsumptionEnabled: state.pulse } }];
@@ -100,7 +109,8 @@ async function graphql(
 
 function pricesHome(state: FakeTibberState) {
   const priceInfo = { today: state.today, tomorrow: state.tomorrow };
-  return { id: state.homeId, timeZone: "Europe/Berlin", currentSubscription: { priceInfo } };
+  const currentSubscription = state.withoutPrices ? null : { priceInfo };
+  return { id: state.homeId, timeZone: "Europe/Berlin", currentSubscription };
 }
 
 function live(state: FakeTibberState, subscribers: Subscriber[], socket: WebSocket) {
@@ -118,6 +128,10 @@ function live(state: FakeTibberState, subscribers: Subscriber[], socket: WebSock
       state.inits++;
       return socket.send(JSON.stringify({ type: "connection_ack" }));
     }
+    if (message.type === "subscribe" && state.subscribeError !== null)
+      return socket.send(
+        JSON.stringify({ id: message.id, type: "error", payload: state.subscribeError }),
+      );
     if (message.type === "subscribe") {
       const homeId = String((message.payload?.variables as { homeId?: string }).homeId);
       subscribers.push({ socket, id: message.id!, homeId });

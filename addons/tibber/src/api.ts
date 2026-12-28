@@ -65,8 +65,15 @@ export class TibberApi {
   }
 }
 
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+/** Text von Tibber ohne Home-IDs (UUID): Er landet im Gerätestatus und im Log */
+export function withoutIds(text: string): string {
+  return text.replace(UUID, "…");
+}
+
 function apiError(errors: { message?: string }[]): TibberError {
   const text = errors.map((error) => error.message ?? "?").join("; ");
   const kind = /unauthori[sz]ed|invalid token|no valid access token/i.test(text) ? "auth" : "api";
-  return new TibberError(kind, `Tibber: ${text}`);
+  return new TibberError(kind, `Tibber: ${withoutIds(text)}`);
 }

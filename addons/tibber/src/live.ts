@@ -4,7 +4,7 @@
 // initialisation requests“, Close-Code 4429), deshalb nie schneller als der Backoff
 import type { Clock, Logger, TimerHandle } from "@voltgate/sdk/worker";
 import type { WebSocket as NodeWebSocket } from "undici-types";
-import { TibberApi, TibberError, USER_AGENT } from "./api.js";
+import { TibberApi, TibberError, USER_AGENT, withoutIds } from "./api.js";
 
 export const LIVE_HOMES_QUERY = `query LiveHomes {
   viewer {
@@ -65,7 +65,7 @@ export function nextBackoff(current: number | null): number {
   return current === null ? BACKOFF_MIN_MS : Math.min(current * 2, BACKOFF_MAX_MS);
 }
 
-/** Wählt das Zuhause mit Pulse; Fehlertext, wenn es keines gibt */
+/** Wählt das Zuhause mit Pulse; Fehlertext (nie mit der Home-ID), wenn es keines gibt */
 export function liveHome(homes: LiveHomes["viewer"]["homes"], homeId?: string): string | Error {
   const pulse = (home: LiveHomes["viewer"]["homes"][number]) =>
     home.features?.realTimeConsumptionEnabled === true;
@@ -73,10 +73,10 @@ export function liveHome(homes: LiveHomes["viewer"]["homes"], homeId?: string): 
   if (!home)
     return new Error(
       homeId
-        ? `Home ${homeId} not found`
+        ? "Configured home not found"
         : "No home with a Pulse (realTimeConsumptionEnabled is off)",
     );
-  return pulse(home) ? home.id : new Error(`Home ${home.id}: realTimeConsumptionEnabled is off`);
+  return pulse(home) ? home.id : new Error("realTimeConsumptionEnabled is off for this home");
 }
 
 export class LiveConnection {
@@ -164,7 +164,7 @@ export class LiveConnection {
     if (!listener) return;
     if (message.type === "next") return this.deliver(listener, message.payload);
     if (message.type === "error")
-      listener.onError(`Subscription failed: ${JSON.stringify(message.payload)}`);
+      listener.onError(`Subscription failed: ${messagesOf(message.payload)}`);
   }
 
   private deliver(listener: LiveListener, payload: unknown): void {
@@ -191,7 +191,8 @@ export class LiveConnection {
     if (socket !== this.socket) return;
     this.socket = null;
     this.silence?.cancel();
-    const text = code === 4429 ? "Too many initialisation requests" : reason || `code ${code}`;
+    const text =
+      code === 4429 ? "Too many initialisation requests" : withoutIds(reason) || `code ${code}`;
     this.fail(`Tibber live connection closed (${text})`, code === 4401 || code === 4403);
   }
 
@@ -229,6 +230,16 @@ function parse(text: string): { type?: string; id?: unknown; payload?: unknown }
     // Unlesbare Nachricht: wie eine unbekannte behandeln
     return {};
   }
+}
+
+/** Nur die `message`-Felder der GraphQL-Fehler; der Rest kann die Home-ID enthalten */
+function messagesOf(payload: unknown): string {
+  const errors: unknown[] = Array.isArray(payload) ? payload : [payload];
+  const messages = errors.flatMap((error) => {
+    const message = (error as { message?: unknown } | null | undefined)?.message;
+    return typeof message === "string" ? [message] : [];
+  });
+  return withoutIds(messages.join("; ")) || "no message";
 }
 
 const shared = new Map<string, LiveConnection>();

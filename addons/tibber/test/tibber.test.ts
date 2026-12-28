@@ -100,7 +100,28 @@ describe("Tibber: Preise", () => {
   it("wählt das Zuhause und meldet fehlende", () => {
     const homes = [{ id: "a", currentSubscription: null }, home([])];
     expect(selectHome(homes).id).toBe("home-1");
-    expect(() => selectHome(homes, "x")).toThrow("Home x not found");
+    expect(() => selectHome(homes, "x")).toThrow("Configured home not found");
+  });
+
+  it("lässt für eine fehlende Viertelstunde eine Lücke; der Preis davor gilt 15 min", () => {
+    const today = berlinDay("2026-12-14", ["+01:00", "+01:00"], null, 96);
+    const missing = today.filter((_, i) => i !== 40);
+    const { slots } = parsePrices(home(missing));
+    expect(slots).toHaveLength(95);
+    expect(slots.every((slot) => slot.end - slot.start === QUARTER)).toBe(true);
+    expect(slots[40].start - slots[39].end).toBe(QUARTER);
+    // Ein Eintrag ohne Preis ist ebenfalls eine Lücke
+    const unpriced = today.map((entry, i) => (i === 40 ? { ...entry, total: null } : entry));
+    expect(parsePrices(home(unpriced as FakePrice[])).slots).toEqual(slots);
+  });
+
+  it("Stundenpreise ergeben Slots von 1 h, ein einzelner Eintrag 15 min", () => {
+    const quarters = berlinDay("2026-12-14", ["+01:00", "+01:00"], null, 96);
+    const hourly = quarters.filter((_, i) => i % 4 === 0);
+    const lengths = (day: FakePrice[]) =>
+      parsePrices(home(day)).slots.map((slot) => slot.end - slot.start);
+    expect(lengths(hourly)).toEqual(Array.from({ length: 24 }, () => HOUR));
+    expect(lengths(hourly.slice(0, 1))).toEqual([QUARTER]);
   });
 
   it("fragt stündlich, ab 13 Uhr bis zu den Preisen für morgen alle 15 min", () => {
@@ -236,6 +257,56 @@ describe("Tibber Pulse (Cloud)", () => {
     const ctx = await cloud(fake, new FakeClock(), "pulse");
     await until(() => ctx.statuses.length > 0);
     expect(ctx.statuses[0]?.message).toMatch(/realTimeConsumptionEnabled is off/);
+  });
+});
+
+describe("Tibber: Home-ID bleibt geheim", () => {
+  const HOME = "96a14971-525a-4420-aae9-e5aedaa129ff";
+
+  async function failing(
+    type: "prices" | "live",
+    init: Parameters<typeof startFakeTibber>[0],
+    homeId = HOME,
+  ) {
+    const fake = await startFakeTibber({ homeId: HOME, ...init });
+    fakes.push(fake);
+    const ctx = createTestDeviceContext({ id: type, clock: new FakeClock() });
+    const create = type === "prices" ? tariffDevice : pulseCloudDevice;
+    const handle = create(ctx, { token: fake.state.token, apiUrl: fake.url, homeId });
+    handles.push(handle);
+    await handle.start?.();
+    await until(() => ctx.statuses.some((status) => status.state === "error"));
+    return ctx;
+  }
+
+  const other = HOME.replace("96a1", "0000");
+  const error = `Home ${HOME} is not available`;
+
+  it.each([
+    ["prices", "unbekanntes Zuhause", {}, other, "Configured home not found"],
+    ["prices", "ohne Preise", { withoutPrices: true }, HOME, "Home has no price information"],
+    ["prices", "API-Fehler", { apiError: error }, HOME, "Tibber: Home … is not available"],
+    ["live", "unbekanntes Zuhause", {}, other, "Configured home not found"],
+    [
+      ...(["live", "ohne Pulse", { pulse: false }, HOME] as const),
+      "realTimeConsumptionEnabled is off for this home",
+    ],
+    ["live", "API-Fehler", { apiError: error }, HOME, "Tibber: Home … is not available"],
+    [
+      ...(["live", "Abo abgelehnt"] as const),
+      { subscribeError: [{ message: error, extensions: { homeId: HOME } }] },
+      ...([HOME, "Subscription failed: Home … is not available"] as const),
+    ],
+    [
+      ...(["live", "Abo abgelehnt ohne Text", { subscribeError: { homeId: HOME } }, HOME] as const),
+      "Subscription failed: no message",
+    ],
+  ] as const)("%s, %s", async (type, _name, init, homeId, message) => {
+    const ctx = await failing(type, init, homeId);
+    const texts = [...ctx.statuses.map((status) => status.message ?? ""), ...ctx.lines].join("\n");
+    expect(texts).toContain(message);
+    expect(texts).not.toContain(HOME);
+    expect(texts).not.toContain(other);
   });
 });
 

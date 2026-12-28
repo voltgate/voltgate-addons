@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Fehlt in den Preisen von Tibber eine Viertelstunde, bleibt dort eine Lücke. Bisher galt der Preis
+  davor bis zu eine Stunde lang weiter
+- Fehlermeldungen am Gerät und im Log nennen die Kennung deines Zuhauses nicht mehr
+
 ## 2.4.1 (2026-12-25)
 
 - Tibber Pulse (Bridge): Liefert die Bridge mitten in einem Telegramm des Zählers ein
