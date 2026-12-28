@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.1.2 (2026-12-28)
+
 - Meldet ein Zähler (Pro 3EM, Pro EM, PM Mini und ähnliche) einen Fehler der Messung, etwa einen
   fehlenden Stromwandler-Typ oder einen Strom außerhalb des Messbereichs, zeigt voltgate das als
   Fehler am Gerät und rechnet nicht mehr mit dem falschen Wert. Andere Hinweise, etwa eine

@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.4.2 (2026-12-28)
+
 - Fehlt in den Preisen von Tibber eine Viertelstunde, bleibt dort eine Lücke. Bisher galt der Preis
   davor bis zu eine Stunde lang weiter
 - Fehlermeldungen am Gerät und im Log nennen die Kennung deines Zuhauses nicht mehr

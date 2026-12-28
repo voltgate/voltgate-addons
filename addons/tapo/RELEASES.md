@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.3 (2026-12-28)
+
 - Lehnt die Steckdose die Anmeldung ab (falsches Passwort), versucht voltgate es erst nach 30
   Sekunden wieder und wartet dann jedes Mal doppelt so lang, höchstens 15 Minuten. Bisher meldete es
   sich alle paar Sekunden an, bis sich die Steckdose sperrte. „Verbindung testen“ versucht es sofort

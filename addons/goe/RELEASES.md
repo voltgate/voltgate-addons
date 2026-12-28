@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.3.2 (2026-12-28)
+
 - Setzt du in der go-e-App bei angestecktem Auto „Neutral“, stellt voltgate den letzten Zustand
   einmal wieder her. Setzt du es innerhalb von 10 Minuten noch einmal, bleibt es dabei. Nach dem
   Abstecken und nach einem Neustart der Wallbox stellt voltgate Pause bzw. Laden wie bisher wieder her

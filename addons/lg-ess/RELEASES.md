@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.3.1 (2026-12-28)
+
 - Die Hilfe zu „Mindest-Ladestand (normal)“ erklärt jetzt, dass dieser Wert bei Notstrom der
   Vorrat für einen Stromausfall ist
 - Die Hilfetexte nennen jetzt das kurze Aufwecken: Wechselt der Speicher von „halten“ auf „normal“,
