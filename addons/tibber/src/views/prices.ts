@@ -11,6 +11,8 @@ import {
   CARD_OPTIONS_EVENT,
   dayOf,
   LiveController,
+  mergeDatapoints,
+  slotAt,
   timeOfDay,
   type CardOptions,
   type CardOptionsDetail,
@@ -29,11 +31,9 @@ import {
 import { css, html, LitElement, nothing } from "lit";
 import {
   cheapestHour,
-  currentSlot,
   formatPrice,
   hourlyOf,
   mean,
-  mergeEntries,
   pricesOf,
   tomorrowMin,
   type HourPrice,
@@ -98,7 +98,7 @@ export class TibberPrices extends LitElement {
     topic: "datapoints",
     filter: { capability: "tariff.prices@1" },
     ctx: () => this.ctx,
-    reduce: mergeEntries,
+    reduce: mergeDatapoints,
   });
   private readonly site = new LiveController<SiteLive>(this, {
     topic: "site.live",
@@ -118,7 +118,7 @@ export class TibberPrices extends LitElement {
     const now = this.site.value?.ts ?? slots[0]?.start ?? 0;
     const days = cardDays(this.options);
     const prices = this.priceDays(slots, now);
-    const stats = this.stats(currentSlot(slots, now), prices, days);
+    const stats = this.stats(slotAt(slots, now), prices, days);
     return html`<voltgate-card fill heading=${this.ctx.t("tibber.card.title")}>
       ${this.arranging ? daysSwitch(days, (next) => this.choose(next)) : nothing}
       ${this.renderChart(prices, days)} ${dayAxis(days)}
@@ -175,8 +175,8 @@ export class TibberPrices extends LitElement {
   }
 
   /** Leiste: jetzt, dann günstigste Stunde, Ø heute und morgen ab bzw. Ø heute und morgen */
-  private stats(current: PriceSlot | null, prices: PriceDays, days: 1 | 2): StatItem[] {
-    const now = current === null ? "–" : this.ct(current.price);
+  private stats(current: PriceSlot | undefined, prices: PriceDays, days: 1 | 2): StatItem[] {
+    const now = current ? this.ct(current.price) : "–";
     const lead = { ...this.stat("now", now, "current"), lead: true, tone: "primary" };
     const average = this.stat("average", this.averageText(prices.today), "average");
     if (days === 2) return [lead, average, ...this.tomorrowStats(prices)];

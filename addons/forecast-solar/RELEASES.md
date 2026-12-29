@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Braucht voltgate 0.27.0
+
 ## 1.4.0 (2026-12-23)
 
 - Übersicht → PV-Prognose: Die Legende steht als eigene Zeile direkt unter dem Titel, das Diagramm

@@ -1,4 +1,4 @@
-// Daten der Preiskarte: Slots aus tariff.prices@1, aktueller Slot, Stundenmittel eines Tages und
+// Daten der Preiskarte: Slots aus tariff.prices@1, Stundenmittel eines Tages und
 // günstigste Stunde; Tage in der Zeitzone der Anlage
 import type { DatapointEntry } from "@voltgate/sdk/schema";
 import { addDays, dayOf, startOfDay } from "@voltgate/sdk/view";
@@ -27,25 +27,12 @@ function isSlot(value: unknown): value is PriceSlot {
   );
 }
 
-/** Datenpunkte zusammenführen (Snapshot, danach nur Änderungen) */
-export function mergeEntries(previous: DatapointEntry[] | undefined, payload: unknown) {
-  const incoming = (payload as { datapoints?: DatapointEntry[] } | null)?.datapoints ?? [];
-  const merged = new Map((previous ?? []).map((entry) => [`${entry.device}/${entry.key}`, entry]));
-  for (const entry of incoming) merged.set(`${entry.device}/${entry.key}`, entry);
-  return [...merged.values()];
-}
-
 /** Slots und Währung des ersten Geräts mit Preisen */
 export function pricesOf(entries: DatapointEntry[]): { slots: PriceSlot[]; currency: string } {
   const slots = entries.find((entry) => entry.key === "slots" && Array.isArray(entry.value));
   const currency = entries.find((e) => e.key === "currency" && e.device === slots?.device);
   const list = Array.isArray(slots?.value) ? slots.value.filter(isSlot) : [];
   return { slots: list, currency: typeof currency?.value === "string" ? currency.value : "EUR" };
-}
-
-export function currentSlot(slots: PriceSlot[], ts: number | null): PriceSlot | null {
-  if (ts === null) return null;
-  return slots.find((slot) => slot.start <= ts && ts < slot.end) ?? null;
 }
 
 /** Stundenmittel des Tages `day` (`YYYY-MM-DD`), 24 Stunden bzw. 23/25 bei Zeitumstellung */

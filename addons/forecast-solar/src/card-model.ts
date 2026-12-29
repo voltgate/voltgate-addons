@@ -19,14 +19,6 @@ export interface CardForecast {
   remainingToday: number | null;
 }
 
-/** Neue Datenpunkte (`datapoints`) über die bisherigen legen, je Gerät und Schlüssel */
-export function mergeEntries(previous: DatapointEntry[] | undefined, payload: unknown) {
-  const incoming = (payload as { datapoints?: DatapointEntry[] } | null)?.datapoints ?? [];
-  const merged = new Map((previous ?? []).map((entry) => [`${entry.device}/${entry.key}`, entry]));
-  for (const entry of incoming) merged.set(`${entry.device}/${entry.key}`, entry);
-  return [...merged.values()];
-}
-
 export function forecastOf(entries: DatapointEntry[]): CardForecast {
   const usable = entries.filter((entry) => entry.quality !== "error");
   const series = usable
@@ -105,11 +97,6 @@ export function actualSlots(points: readonly SeriesPoint[]): ValueSlot[] {
   return points
     .filter((point) => point.avg !== null)
     .map((point) => ({ start: point.ts, end: point.ts + QUARTER_MS, value: point.avg ?? 0 }));
-}
-
-/** Slot, der den Zeitpunkt `ts` enthält, `null` ohne */
-export function slotAt(slots: readonly ValueSlot[], ts: number): ValueSlot | null {
-  return slots.find((slot) => slot.start <= ts && ts < slot.end) ?? null;
 }
 
 /** Abweichung des Ist von der Prognose in ganzen Prozent, `null` ohne Prognose */

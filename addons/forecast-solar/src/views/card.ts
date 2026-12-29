@@ -18,6 +18,8 @@ import type {
 import {
   CARD_OPTIONS_EVENT,
   LiveController,
+  mergeDatapoints,
+  slotAt,
   timeOfDay,
   type CardOptions,
   type CardOptionsDetail,
@@ -42,8 +44,6 @@ import {
   deviation,
   forecastOf,
   forecastUntil,
-  mergeEntries,
-  slotAt,
   todayTotal,
   tomorrowTotal,
   type Coverage,
@@ -136,7 +136,7 @@ export class ForecastSolarCard extends LitElement {
     topic: "datapoints",
     filter: { capability: "forecast.pv@1" },
     ctx: () => this.ctx,
-    reduce: mergeEntries,
+    reduce: mergeDatapoints,
   });
   private readonly site = new LiveController<SiteLive>(this, {
     topic: "site.live",
@@ -188,13 +188,15 @@ export class ForecastSolarCard extends LitElement {
 
   /** Prognose und Ist zur Zeit unter dem Zeiger, z. B. „Morgen 14:00 Uhr“ mit 2,4 kW; `null` ohne */
   private hoverStats(slots: ValueSlot[], now: number): StatItem[] | null {
-    const forecast = this.hover === null ? null : slotAt(slots, this.hover);
-    if (forecast === null) return null;
+    const forecast = this.hover === null ? undefined : slotAt(slots, this.hover);
+    if (!forecast) return null;
     const tz = this.ctx.timezone();
     const tomorrow = forecast.start >= dayRange(now, tz, 1).from;
     const time = timeOfDay(forecast.start, tz);
     const label = this.ctx.t(`forecast-solar.card.${tomorrow ? "atTomorrow" : "at"}`, { time });
-    const actual = this.actual ? slotAt(actualSlots(this.actual.points), forecast.start) : null;
+    const actual = this.actual
+      ? slotAt(actualSlots(this.actual.points), forecast.start)
+      : undefined;
     return [
       { label, value: this.power(forecast.value), lead: true, testId: "forecast-today" },
       {

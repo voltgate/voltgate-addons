@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Braucht voltgate 0.27.0
+
 ## 2.4.2 (2026-12-28)
 
 - Fehlt in den Preisen von Tibber eine Viertelstunde, bleibt dort eine Lücke. Bisher galt der Preis
