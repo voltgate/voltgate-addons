@@ -18,8 +18,8 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - `npm test` – Vitest, Projekte `addons` (Node) und `views` (`*.view.test.ts`, happy-dom); `@voltgate/sdk` wird inline verarbeitet (Worker-Harness)
 - `npm run lint` – ESLint, Prettier (`--check`), `tsc -b` und `npm run validate` (Build und `voltgate-addon validate dist` je Addon, prüft auch `engines.voltgate` gegen die API-Version des SDK)
 - `npm run e2e` – Build und Playwright (`e2e/`); jeder Test startet über `startVoltgateWithAddon` einen Core aus `@voltgate/cli` (`runtime/`) mit dem Addon unter Test und weiteren (`test.use({ setup: { addon, others, timeScale, startTime, mdnsFile, simulator } })` in `e2e/helpers/fixtures.ts`); Regeltakt im Zeitraffer über `CONTROL`
-- `npm run release` – `scripts/release.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]`: `releaseAddons` aus `@voltgate/cli` baut Addons, deren Version noch nicht im Katalog steht, und schreibt `../voltgate-catalog/addons/<id>.yaml` (URLs aus `ADDONS_REPOSITORY_URL`); Baustein von `npm run ship -- addons` im Core-Repo
-- Releases: im Core-Repo `npm run ship -- addons <id>:<patch|minor|major> …` (Version, `RELEASES.md`, Prüfungen, ZIPs, eine Rückfrage, GitHub-Releases, Katalog, Freigabe, Index; → `../voltgate/CLAUDE.md`). Startet Claude nur auf ausdrücklichen Wunsch
+- `npm run pack` – `scripts/pack.mjs [--catalog ../voltgate-catalog] [--out dist/addons] [--only id,id]`: `releaseAddons` aus `@voltgate/cli` baut Addons, deren Version noch nicht im Katalog steht, und schreibt `../voltgate-catalog/addons/<id>.yaml` (URLs aus `ADDONS_REPOSITORY_URL`); Baustein von `npm run release -- addons` im Core-Repo
+- Releases: im Core-Repo `npm run release -- addons <id>:<patch|minor|major> …` (Version, `RELEASES.md`, Prüfungen, ZIPs, eine Rückfrage, GitHub-Releases, Katalog, Freigabe, Index; → `../voltgate/CLAUDE.md`). Startet Claude nur auf ausdrücklichen Wunsch
 - `npx voltgate-addon dev addons/<id>` – Core mit Simulator und dem Addon, Hot-Reload
 
 ## Struktur
@@ -35,7 +35,7 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
   - `notify` – `notify-ntfy`, `notify-telegram`, `notify-webhook` (ohne Capabilities), Ereignis-Schalter je Kanal, Ruhezeit, Sprache; Fake `test/fake-receiver.ts`
   - `evcc-import` – Seite `evcc-import-page`: Upload der `evcc.db` (`permissions.upload` 2048 MB, `permissions.history: "write"`), Lesen mit `node:sqlite` (`src/evcc-db.ts`), Zuordnung `sources.ts`/`mapping.ts`, Umrechnung `convert.ts`, Import in Blöcken `importer.ts`, Ablauf `job.ts`; Testdatenbank `test/fixtures/evcc.db` aus `make-evcc-db.mjs` (`npm run fixture -w @voltgate/addon-evcc-import`)
 - `e2e/` – `helpers/fixtures.ts` (Fixture `voltgate`, `ADDONS_DIR`, `CONTROL`), `tests/` (`energy-devices`, `shelly-discovery`, `goe-discovery`, `notify`, `evcc-import`, `weather`, `cards` (Karten Forecast.Solar und Tibber; Karten mit `requires` erscheinen erst nach einem Neuladen der Seite)); REST über `voltgate.api(page)` aus `@voltgate/sdk/testing/playwright` (`createDevice`, `createAsset` für Geräte an Verbindungen, `setHouse`; ab voltgate 0.7.0)
-- `scripts/` – `sdk-pack.mjs`, `release.mjs`
+- `scripts/` – `sdk-pack.mjs`, `pack.mjs`
 - `vendor/` – Tarballs `voltgate-{sdk,cli,ui}.tgz` von SDK, CLI und UI ohne Versionsnummer im Namen (von Prettier ausgenommen); welche Version installiert ist, zeigt `npm ls @voltgate/sdk`
 - `THIRD_PARTY_NOTICES.md` – portierter Code und Vorlagen der Addons (tapo-Crate, evcc, pyess, go-e-API, …); gebündelte npm-Pakete listet `voltgate-addon build` je Addon in `dist/THIRD_PARTY_NOTICES.md`
 
@@ -51,5 +51,5 @@ Verbindlich. Vor jeder Architektur-, API- oder UI-Entscheidung lesen:
 - Braucht ein Addon eine neue Plattform-Funktion: zuerst im Core-Repo, dann `npm run sdk:pack`, dann `engines.voltgate` anheben
 - Gerätetypen: `devices[].provides` nennt, was ein Gerät des Typs höchstens kann; `test()` meldet `provides` (was die Verbindung kann) und `model` (Klartext, ≤ 80 Zeichen), das Gerät liest und meldet nur `ctx.provides`. Ein Typ je Produktfamilie; alte Typen nur über `devices[].replaces` und mit einer Major-Version zusammenlegen
 - Release-Hinweise für Nutzer kommen mit der Änderung unter `## Unveröffentlicht` oben in `addons/<id>/RELEASES.md`; beim Release wird daraus `## X.Y.Z (JJJJ-MM-TT)`
-- Neue Versionen setzt `npm run ship -- addons` im Core-Repo (`voltgate-addon.json`, `package.json`, Lock, `addons/<id>/RELEASES.md` mit `## X.Y.Z (Datum)`); nicht von Hand anheben
+- Neue Versionen setzt `npm run release -- addons` im Core-Repo (`voltgate-addon.json`, `package.json`, Lock, `addons/<id>/RELEASES.md` mit `## X.Y.Z (Datum)`); nicht von Hand anheben
 - Commits: Conventional Commits auf Deutsch mit dem Addon als Scope, z. B. `fix(shelly): Digest-Auth bei Gen3`

@@ -19,7 +19,7 @@
     "format": "prettier --write .",
     "e2e": "npm run build && playwright test -c e2e",
     "sdk:pack": "node scripts/sdk-pack.mjs",
-    "release": "node scripts/release.mjs"
+    "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

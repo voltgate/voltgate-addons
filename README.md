@@ -52,21 +52,21 @@ Katalog bedient:
 
 ```sh
 cd ../voltgate
-npm run ship -- addons                         # Addons mit Hinweisen unter „## Unveröffentlicht“
-npm run ship -- addons lg-ess:minor tibber:patch --dry-run
-npm run ship -- addons lg-ess:minor tibber:patch
+npm run release -- addons                      # Addons mit Hinweisen unter „## Unveröffentlicht“
+npm run release -- addons lg-ess:minor tibber:patch --dry-run
+npm run release -- addons lg-ess:minor tibber:patch
 ```
 
 Der Befehl hebt die Versionen an (`voltgate-addon.json`, `package.json`, Lock), macht aus
 `## Unveröffentlicht` in `addons/<id>/RELEASES.md` den Abschnitt `## X.Y.Z (YYYY-MM-DD)`, prüft
-(lint, test, e2e), baut mit `npm run release` die ZIPs und Katalog-Einträge und committet. Nach einer
+(lint, test, e2e), baut mit `npm run pack` die ZIPs und Katalog-Einträge und committet. Nach einer
 Zusammenfassung und einer Rückfrage legt er je Addon das Release `<id>-v<version>` an
 (`--latest=false`), prüft die Downloads, committet im Katalog-Repo und wartet auf die Freigabe der
 Signatur. Der Abschnitt der Version wird zum Release-Hinweis im Marketplace (`notes`, Klartext,
 höchstens 4000 Zeichen, sonst gekürzt), das Datum zu `published`. Für Nutzer schreiben, nicht für
 Entwickler. Bricht etwas ab, setzt derselbe Aufruf mit `--continue` fort.
 
-`npm run release` allein baut nur Addons, deren Version noch nicht im Katalog steht, legt die ZIPs
+`npm run pack` allein baut nur Addons, deren Version noch nicht im Katalog steht, legt die ZIPs
 unter `dist/addons/` ab und schreibt `../voltgate-catalog/addons/<id>.yaml` (Vorabversionen im Kanal
 `beta`; bei einem neuen Addon dazu `added`, das es 30 Tage lang als „neu“ zeigt).
 
