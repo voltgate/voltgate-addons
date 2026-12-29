@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.4.3 (2026-12-29)
+
 - Braucht voltgate 0.27.0
 
 ## 2.4.2 (2026-12-28)
