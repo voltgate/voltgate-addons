@@ -1,7 +1,7 @@
-// Benachrichtigung per Webhook: Die Wallbox des Simulators lädt im Modus „An“, nach dem Abstecken meldet
-// der Webhook das Ende der Sitzung (`session.ended`, Standard eingeschaltet). ntfy über „Gerät
-// hinzufügen“: zufälliges Thema, „Neu generieren“, Testnachricht und Einordnen als Dienst
-import type { ConsumerDetail } from "@voltgate/sdk/schema";
+// Benachrichtigung per Webhook: Die Wallbox des Simulators lädt im Modus „An“, bis das Auto voll ist;
+// mit „Fertig: Nur einmal“ bekommt der Webhook genau ein `consumer.finished`, danach steht die Regel
+// auf „Aus“. ntfy über „Gerät hinzufügen“: zufälliges Thema, „Neu generieren“, Testnachricht und Einordnen als Dienst
+import type { AssetNotifications } from "@voltgate/sdk/schema";
 import { startFakeReceiver, type FakeReceiver } from "../../addons/notify/test/fake-receiver.js";
 import { CONTROL, expect, test } from "../helpers/fixtures.js";
 
@@ -15,7 +15,10 @@ test.afterEach(async () => {
   receiver = undefined;
 });
 
-test("Webhook: Ende der Ladesitzung wird gemeldet", async ({ page, voltgate }) => {
+test("Webhook: „Wallbox fertig“ mit „Nur einmal“ kommt genau einmal", async ({
+  page,
+  voltgate,
+}) => {
   receiver = await startFakeReceiver();
   await voltgate.login(page);
   const api = voltgate.api(page);
@@ -37,25 +40,38 @@ test("Webhook: Ende der Ladesitzung wird gemeldet", async ({ page, voltgate }) =
     name: "Haus",
   });
   // Geräte-Modell ab voltgate 0.7.0: geschaltet wird nur mit „Schalten erlauben“
-  const { device: wallbox } = await api.createAsset({
-    device: { type: "sim-charger", name: "Wallbox" },
+  await api.createAsset({
+    device: { type: "sim-charger", name: "Wallbox", config: { demandKwh: 1 } },
     function: "consumer",
     name: "Wallbox",
     switchable: true,
   });
   await api.put("/api/v1/control/settings", CONTROL);
 
-  // Modus „An“: die Wallbox lädt aus dem Netz
-  await api.put("/api/v1/consumers/wallbox/mode", { mode: "on" });
-  const power = async () =>
-    (await api.get<ConsumerDetail>("/api/v1/consumers/wallbox")).consumer.power;
-  await expect.poll(power, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Der Kanal nimmt Meldungen der Geräte an, das Addon hat ihn dem Core gemeldet
+  const rules = "/api/v1/assets/wallbox/notifications";
+  const notifications = () => api.get<AssetNotifications>(rules);
+  await expect.poll(async () => (await notifications()).delivery).toBe("ready");
+  await api.put(`${rules}/rules/finished`, { mode: "once" });
 
-  // Abstecken beendet die Sitzung; der Webhook bekommt das Ereignis
-  await api.post(`/api/v1/addons/simulator/routes/charger/${wallbox}`, { connected: false });
-  const events = () => receiver?.requests.map((r) => (r.body as { event?: string }).event) ?? [];
-  await expect.poll(events, { timeout: 30_000 }).toContain("session.ended");
-  expect(receiver.requests.find((r) => r.path === "/hook")?.method).toBe("POST");
+  // Modus „An“: die Wallbox lädt aus dem Netz, bis das Auto voll ist (1 kWh), und bleibt angesteckt
+  await api.put("/api/v1/consumers/wallbox/mode", { mode: "on" });
+  const finished = () =>
+    receiver?.requests.filter(
+      (r) => (r.body as { event?: string }).event === "consumer.finished",
+    ) ?? [];
+  await expect.poll(() => finished().length, { timeout: 45_000 }).toBe(1);
+  const [request] = finished();
+  expect(request).toMatchObject({ method: "POST", path: "/hook" });
+  expect(request?.body).toMatchObject({ title: "Fertig", data: { consumer: "wallbox" } });
+  expect((request?.body as { message: string }).message).toMatch(/^Wallbox fertig: /);
+  expect((await notifications()).rules).toContainEqual({ kind: "finished", mode: "off" });
+
+  // 5 weitere Minuten (5 s): Das volle Auto meldet nichts mehr, auch kein anderes Ereignis kam an
+  await page.waitForTimeout(5_000);
+  expect(finished()).toHaveLength(1);
+  const others = receiver.requests.map((r) => (r.body as { event?: string }).event);
+  expect(others.filter((event) => event?.startsWith("session."))).toEqual([]);
 });
 
 test("ntfy: zufälliges Thema, neu generieren, Testnachricht und Dienst ohne Raum", async ({

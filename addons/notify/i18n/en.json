@@ -14,7 +14,9 @@
   },
   "group": {
     "channel": "Channel",
-    "events": "Events"
+    "receives": "Receives",
+    "messages": "Messages",
+    "general": "General messages"
   },
   "field": {
     "server": "Server",
@@ -39,7 +41,7 @@
     "apiUrl": "For tests only; empty = https://api.telegram.org",
     "url": "Where the JSON is sent",
     "headers": "One “Name: value” per entry, e.g. “Authorization: Bearer …”",
-    "quiet": "Time HH:MM; messages during quiet hours are dropped. Empty = no quiet hours"
+    "quiet": "Time HH:MM; messages arrive at the end of the quiet hours. Empty = no quiet hours"
   },
   "method": {
     "POST": "POST",
@@ -50,24 +52,25 @@
     "en": "English"
   },
   "toggle": {
-    "sessionStarted": "Charging/run started",
-    "sessionEnded": "Charging/run ended",
-    "deviceUnreachable": "Device unreachable",
     "controlPaused": "Control paused",
     "updateAvailable": "Update available",
     "addonFailed": "Addon failed",
-    "planMissed": "Charging plan missed",
-    "otherEvents": "Other addon events"
+    "otherEvents": "Other addon events",
+    "deviceMessages": "Device messages",
+    "generalMessages": "General messages"
   },
   "title": {
-    "sessionStarted": "Started",
-    "sessionEnded": "Ended",
+    "started": "Started",
+    "finished": "Finished",
     "deviceUnreachable": "Device unreachable",
     "controlPaused": "Control paused",
     "updateAvailable": "Update available",
     "addonFailed": "Addon failed",
     "planMissed": "Charging plan missed",
     "otherEvents": "voltgate"
+  },
+  "digest": {
+    "title": "{count} messages"
   },
   "test": {
     "title": "voltgate",

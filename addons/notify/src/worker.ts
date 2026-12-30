@@ -45,12 +45,14 @@ const channel = (type: ChannelType): DeviceType => ({
 });
 
 export default defineAddon({
-  start(ctx) {
+  async start(ctx) {
     const instance = new Notifier(ctx);
+    await instance.start();
     notifier = instance;
     ctx.events.on("*", (event) => instance.dispatch(event));
   },
   stop() {
+    notifier?.stop();
     notifier = null;
   },
   devices: {

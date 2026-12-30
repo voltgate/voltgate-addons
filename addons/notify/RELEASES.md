@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+- Welche Meldungen eines Geräts du bekommst, stellst du jetzt am Gerät ein: in der Karte „Benachrichtigungen“ je Meldung „Aus“, „Nur einmal“ oder „Immer“. Neu sind „Gestartet“ und „Fertig“, z. B. wenn die Waschmaschine durch oder das Auto voll ist, auch wenn Steckdose und Kabel verbunden bleiben
+- **Einmal neu einstellen:** Die acht Schalter je Kanal entfallen und werden nicht übernommen. „Nicht erreichbar“ und „Ladeplan verfehlt“ sind je Gerät an, „Gestartet“ und „Fertig“ aus. Bisher kam „Beendet“ für jedes Gerät, das willst du jetzt vermutlich bei einzelnen Geräten als „Fertig“ einschalten
+- „Regelung pausiert“, „Update verfügbar“, „Addon ausgefallen“ und „Weitere Ereignisse von Addons“ gelten jetzt für alle Kanäle und stehen auf der Seite des Addons. Je Kanal wählst du nur noch, ob er Meldungen der Geräte und allgemeine Meldungen bekommt
+- Ruhezeit: Meldungen gehen nicht mehr verloren. Sie kommen am Ende der Ruhezeit mit Uhrzeit, mehrere in einer Nachricht
+- Kommt eine Nachricht nicht durch, z. B. ohne Internet, versucht das Addon es bis zu 24 Stunden erneut, auch nach einem Neustart. In seltenen Fällen kommt sie dadurch doppelt an
+- Fällt ein Kanal aus, melden es nur deine anderen Kanäle
+- Webhook: Statt `session.started` und `session.ended` kommen `consumer.started` und `consumer.finished`. Mehrere gesammelte Meldungen kommen als `notify.digest`, die einzelnen stehen in `data.items` mit `event`, `title`, `message`, `ts` und `data`
+- Braucht voltgate 0.29.0
+
 ## 1.1.1 (2026-12-23)
 
 - Log: Stellst du in voltgate den Log-Level auf „Debug“, steht im Log, welches Ereignis kein Kanal

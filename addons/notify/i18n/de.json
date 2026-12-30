@@ -14,7 +14,9 @@
   },
   "group": {
     "channel": "Kanal",
-    "events": "Ereignisse"
+    "receives": "Empfängt",
+    "messages": "Nachrichten",
+    "general": "Allgemeine Meldungen"
   },
   "field": {
     "server": "Server",
@@ -39,7 +41,7 @@
     "apiUrl": "Nur für Tests; leer = https://api.telegram.org",
     "url": "Wohin das JSON gesendet wird",
     "headers": "Je Eintrag „Name: Wert“, z. B. „Authorization: Bearer …“",
-    "quiet": "Uhrzeit HH:MM; in der Ruhezeit werden Nachrichten verworfen. Leer = keine Ruhezeit"
+    "quiet": "Uhrzeit HH:MM; Meldungen kommen am Ende der Ruhezeit. Leer = keine Ruhezeit"
   },
   "method": {
     "POST": "POST",
@@ -50,24 +52,25 @@
     "en": "Englisch"
   },
   "toggle": {
-    "sessionStarted": "Ladevorgang/Lauf gestartet",
-    "sessionEnded": "Ladevorgang/Lauf beendet",
-    "deviceUnreachable": "Gerät nicht erreichbar",
     "controlPaused": "Regelung pausiert",
     "updateAvailable": "Update verfügbar",
     "addonFailed": "Addon ausgefallen",
-    "planMissed": "Ladeplan verfehlt",
-    "otherEvents": "Weitere Ereignisse von Addons"
+    "otherEvents": "Weitere Ereignisse von Addons",
+    "deviceMessages": "Meldungen der Geräte",
+    "generalMessages": "Allgemeine Meldungen"
   },
   "title": {
-    "sessionStarted": "Gestartet",
-    "sessionEnded": "Beendet",
+    "started": "Gestartet",
+    "finished": "Fertig",
     "deviceUnreachable": "Gerät nicht erreichbar",
     "controlPaused": "Regelung pausiert",
     "updateAvailable": "Update verfügbar",
     "addonFailed": "Addon ausgefallen",
     "planMissed": "Ladeplan verfehlt",
     "otherEvents": "voltgate"
+  },
+  "digest": {
+    "title": "{count} Meldungen"
   },
   "test": {
     "title": "voltgate",
