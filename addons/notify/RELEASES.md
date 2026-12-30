@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.0.0 (2026-12-30)
+
 - Welche Meldungen eines Geräts du bekommst, stellst du jetzt am Gerät ein: in der Karte „Benachrichtigungen“ je Meldung „Aus“, „Nur einmal“ oder „Immer“. Neu sind „Gestartet“ und „Fertig“, z. B. wenn die Waschmaschine durch oder das Auto voll ist, auch wenn Steckdose und Kabel verbunden bleiben
 - **Einmal neu einstellen:** Die acht Schalter je Kanal entfallen und werden nicht übernommen. „Nicht erreichbar“ und „Ladeplan verfehlt“ sind je Gerät an, „Gestartet“ und „Fertig“ aus. Bisher kam „Beendet“ für jedes Gerät, das willst du jetzt vermutlich bei einzelnen Geräten als „Fertig“ einschalten
 - „Regelung pausiert“, „Update verfügbar“, „Addon ausgefallen“ und „Weitere Ereignisse von Addons“ gelten jetzt für alle Kanäle und stehen auf der Seite des Addons. Je Kanal wählst du nur noch, ob er Meldungen der Geräte und allgemeine Meldungen bekommt
