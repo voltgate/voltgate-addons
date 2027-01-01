@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Meldet beim LG ESS Home 8 und Home 10 drei Phasen an voltgate. Damit rechnet voltgate die Last am
+  Netzanschluss beim Netzladen richtig
+- Log bei „Debug“: zeigt, wann das ESS aus dem Netz lädt, und weitere Einstellungen der Batterie.
+  Beim Start stehen Wechselrichter und Kapazität im Log
+- Braucht voltgate 0.34.0
+
 ## 2.3.1 (2026-12-28)
 
 - Die Hilfe zu „Mindest-Ladestand (normal)“ erklärt jetzt, dass dieser Wert bei Notstrom der

@@ -13,7 +13,12 @@ export interface FakeEssOptions {
   model: FakeEssModel;
   password?: string;
   pmsVersion?: string;
+  /** Wechselrichter in der Systeminfo (Standard: Home 8 bzw. Home 15); `null` = ohne Abschnitte `pms` und `batt` */
+  inverter?: string | null;
 }
+
+/** Seriennummer in der Systeminfo; sie darf nirgends auftauchen */
+export const FAKE_SERIAL = "DE2401SERIAL0001";
 
 export interface FakeEssState {
   /** PV in W */
@@ -33,6 +38,8 @@ export interface FakeEssState {
   writes: BattWrite[];
   /** Antwort auf das Schreiben: `fail` = Fehlerstatus, `no-status` = Antwort ohne `status` */
   battAnswer: "success" | "fail" | "no-status";
+  /** Systeminfo antwortet mit einem Fehler */
+  infoFails: boolean;
   logins: number;
   /** Antworten auf diesen Pfad (`*` = alle) Byte für Byte in diesem Abstand [ms] */
   trickle: { path: string; ms: number } | null;
@@ -68,7 +75,7 @@ export async function startFakeEss(options: FakeEssOptions): Promise<FakeEss> {
   const state: FakeEssState = {
     ...{ pv: 4000, load: 1500, battery: -1000, soc: 55 },
     ...{ backupMode: false, reserve: 20, autocharge: false, writes: [], battAnswer: "success" },
-    ...{ logins: 0, requests: [], trickle: null },
+    ...{ logins: 0, requests: [], trickle: null, infoFails: false },
   };
   const ess = new Ess(options, password, state);
   const tls = { key: fixture("self-signed.key"), cert: fixture("self-signed.crt") };
@@ -106,7 +113,8 @@ class Ess {
     if (method === "PUT" && path === "/v1/user/setting/login") return this.login(body);
     if (!this.authKey || body.auth_key !== this.authKey) return [405, {}];
     if (method === "POST" && path === "/v1/user/essinfo/home") return [200, this.home()];
-    if (method === "POST" && path === "/v1/user/setting/systeminfo") return [200, this.info()];
+    if (method === "POST" && path === "/v1/user/setting/systeminfo")
+      return this.state.infoFails ? [500, {}] : [200, this.info()];
     if (method === "POST" && path === "/v1/user/setting/batt") return [200, this.settings()];
     if (method === "PUT" && path === "/v1/user/setting/batt") return this.batt(body);
     return [404, { error: "not found" }];
@@ -144,16 +152,21 @@ class Ess {
 
   private info(): Json {
     const pms_version = this.options.pmsVersion ?? "10.10.7480";
-    return { version: { pms_version, pcs_version: "1.0", bms_version: "1.0" } };
+    const version = { pms_version, pcs_version: "1.0", bms_version: "1.0" };
+    const { model, inverter = model === "home-15" ? "D015KE1N211" : "D008KE1N211" } = this.options;
+    if (inverter === null) return { version };
+    const pms = { model: inverter, serialno: FAKE_SERIAL, ac_input_power: "8000" };
+    return { version, pms, batt: { capacity: "142", type: "HBC" } };
   }
 
   private home(): Json {
     const { pv, battery, soc } = this.state;
     const grid = this.grid();
     const flags = { selling: grid < 0, discharging: battery > 0, charging: battery < 0 };
+    const fromGrid = this.state.autocharge && battery < 0;
     return this.options.model === "home-15"
       ? home15(pv, grid, battery, soc, flags)
-      : home810(pv, grid, battery, soc, flags);
+      : home810(pv, grid, battery, soc, { ...flags, fromGrid });
   }
 }
 
@@ -161,6 +174,8 @@ interface Flags {
   selling: boolean;
   discharging: boolean;
   charging: boolean;
+  /** Lädt aus dem Netz (nur Home 8/10) */
+  fromGrid?: boolean;
 }
 
 /** Home 8/10: Beträge als Strings in W, Richtung als "0"/"1" */
@@ -177,6 +192,7 @@ function home810(pv: number, grid: number, battery: number, soc: number, flags: 
       is_grid_buying_: flag(!flags.selling && grid !== 0),
       is_battery_discharging_: flag(flags.discharging),
       is_battery_charging_: flag(flags.charging),
+      is_charging_from_grid_: flag(flags.fromGrid === true),
     },
   };
 }

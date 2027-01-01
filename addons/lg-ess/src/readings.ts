@@ -87,6 +87,46 @@ export function pmsVersionOf(body: unknown): string {
   return version;
 }
 
+/** Was das Addon aus der Systeminfo nutzt; Seriennummern und alle übrigen Felder liest es nicht */
+export interface SystemInfo {
+  version: string;
+  /** Modell des Wechselrichters (`pms.model`), z. B. `D008KE1N211` */
+  inverter?: string;
+  /** Kapazität der Batterie wie gemeldet (`batt.capacity`) */
+  batteryCapacity?: string;
+}
+
+/** Antwort von `POST /v1/user/setting/systeminfo`; nur `pms_version` ist Pflicht */
+export function systemInfoOf(body: unknown): SystemInfo {
+  const version = pmsVersionOf(body);
+  const inverter = optionalText(body, "pms", "model");
+  const batteryCapacity = optionalText(body, "batt", "capacity");
+  return { version, ...(inverter && { inverter }), ...(batteryCapacity && { batteryCapacity }) };
+}
+
+/** Längere Texte aus dem Gerät schneidet das Addon ab, bevor sie ins Log gehen */
+const MAX_TEXT = 40;
+
+function textOf(raw: unknown): string | undefined {
+  if (typeof raw !== "string" && typeof raw !== "number") return undefined;
+  return String(raw).trim().slice(0, MAX_TEXT) || undefined;
+}
+
+function optionalText(body: unknown, name: string, key: string): string | undefined {
+  const section = (body as Section | null)?.[name];
+  if (typeof section !== "object" || section === null) return undefined;
+  return textOf((section as Section)[key]);
+}
+
+/**
+ * Phasen des Anschlusses nach dem Wechselrichter: Home 8 und Home 10 speisen laut Datenblatt dreiphasig
+ * ein (3-NPE 400 V). Für andere Modelle ist der Anschluss nicht belegt: `null`, dann gilt in voltgate das
+ * Feld am Speicher
+ */
+export function phasesOf(inverter: string | undefined): 3 | null {
+  return inverter !== undefined && /^D0(08|10)K/i.test(inverter) ? 3 : null;
+}
+
 /** Einstellungen der Batterie aus `POST /v1/user/setting/batt` (Felder nach evcc #16637) */
 export interface BatterySettings {
   /** Backup-Modus an (`backup_setting`) */
@@ -95,7 +135,11 @@ export interface BatterySettings {
   backupSoc: number;
   /** Netzladen an (`auto_charge`) */
   autocharge: boolean;
+  /** Weitere Einstellungen nur fürs Log, soweit vorhanden */
+  extra?: Record<string, string>;
 }
+
+const EXTRA_SETTINGS = ["alg_setting", "winter_setting", "winter_status", "safety_soc"];
 
 export function parseBatterySettings(body: unknown): BatterySettings {
   if (typeof body !== "object" || body === null)
@@ -105,7 +149,17 @@ export function parseBatterySettings(body: unknown): BatterySettings {
     backup: switchOf(settings, "backup_setting"),
     backupSoc: numberOf(settings, "backup_soc"),
     autocharge: switchOf(settings, "auto_charge"),
+    extra: extraOf(settings),
   };
+}
+
+function extraOf(settings: Section): Record<string, string> {
+  const extra: Record<string, string> = {};
+  for (const key of EXTRA_SETTINGS) {
+    const text = textOf(settings[key]);
+    if (text !== undefined) extra[camelCase(key)] = text;
+  }
+  return extra;
 }
 
 const SWITCH_VALUES = new Map<unknown, boolean>([

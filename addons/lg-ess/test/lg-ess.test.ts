@@ -16,9 +16,9 @@ import {
 } from "../src/devices.js";
 import { identify } from "../src/discover.js";
 import { EssHttp } from "../src/http.js";
-import { detectModel, firmwareBuild, parseHome } from "../src/readings.js";
+import { detectModel, firmwareBuild, parseHome, phasesOf, systemInfoOf } from "../src/readings.js";
 import { EssSession, LOGIN_PATH } from "../src/session.js";
-import { startFakeEss, type FakeEss, type FakeEssOptions } from "./fake-lg-ess.js";
+import { FAKE_SERIAL, startFakeEss, type FakeEss, type FakeEssOptions } from "./fake-lg-ess.js";
 
 let fake: FakeEss | undefined;
 const handles: DeviceHandle[] = [];
@@ -116,6 +116,26 @@ describe("LG ESS: Antwort von essinfo/home", () => {
     expect(firmwareBuild("beta")).toBeNull();
   });
 
+  it("liest aus der Systeminfo nur Firmware, Wechselrichter und Kapazität", () => {
+    const version = { pms_version: "10.10.7480" };
+    const pms = { model: "D008KE1N211", serialno: FAKE_SERIAL };
+    expect(systemInfoOf({ version, pms, batt: { capacity: 142 } })).toEqual({
+      ...{ version: "10.10.7480", inverter: "D008KE1N211", batteryCapacity: "142" },
+    });
+    expect(systemInfoOf({ version, pms: { model: "x".repeat(50) }, batt: null })).toEqual({
+      ...{ version: "10.10.7480", inverter: "x".repeat(40) },
+    });
+    expect(systemInfoOf({ version, pms: { model: {} } })).toEqual({ version: "10.10.7480" });
+    expect(() => systemInfoOf({ pms })).toThrow(/version missing/);
+  });
+
+  it("kennt die Phasen nur für Home 8 und Home 10", () => {
+    expect(["D008KE1N211", "D010KE1N211"].map(phasesOf)).toEqual([3, 3]);
+    expect(["D005KE1N211", "D015KE1N211", "", undefined].map(phasesOf)).toEqual(
+      Array(4).fill(null),
+    );
+  });
+
   it("bildet die Modi auf feste Zielwerte ab; nur „laden“ lädt aus dem Netz", () => {
     const limits = { minSoc: 20, maxSoc: 95 };
     expect(targetOf("hold", 55.4, limits)).toEqual({ backupSoc: 56, autocharge: false });
@@ -146,7 +166,11 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     await settle(ess.ctx);
     await settle(grid.ctx);
     expect(ess.ctx.latest("meter.power@1")).toEqual({ power: 4000 });
-    expect(ess.ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000, reserveSoc: 20 });
+    const phases = model === "home-8-10" ? { phases: 3 } : {};
+    expect(ess.ctx.latest("battery@1")).toEqual({
+      ...{ soc: 55, power: -1000, reserveSoc: 20 },
+      ...phases,
+    });
     expect(ess.ctx.latest("battery.control@1")).toEqual({ mode: "normal" });
     expect(grid.ctx.latest("meter.power@1")).toEqual({ power: -1500 });
   });
@@ -367,7 +391,7 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     const { ctx, handle } = await create("ess", "ess", ["meter.power@1", "battery@1"]);
     await handle.start?.();
     await settle(ctx);
-    expect(ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000 });
+    expect(ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000, phases: 3 });
     expect(ctx.published.some((p) => p.capability === "battery.control@1")).toBe(false);
     await expect(
       handle.command?.("battery.control@1", "setMode", { mode: "hold" }),
@@ -409,6 +433,56 @@ describe("LG ESS: Geräte am HTTPS-Fake", () => {
     const result = await handle.test?.();
     expect(result).toMatchObject({ ok: false, message: { key: "lg-ess.test.failed" } });
     expect(String(result?.message.params?.error)).toMatch(/certificate/);
+  });
+});
+
+describe("LG ESS: Phasen aus der Systeminfo", () => {
+  const infoCalls = (ess: FakeEss) => ess.state.requests.filter((r) => r.endsWith("systeminfo"));
+
+  it.each([
+    ["D010KE1N211", 3],
+    ["D005KE1N211", undefined],
+    [null, undefined],
+  ])(
+    "Wechselrichter %s: phases %s, auch ohne Steuerung, einmal gelesen",
+    async (inverter, phases) => {
+      for (const provides of [PROVIDES.ess, ["meter.power@1", "battery@1"]]) {
+        const { fake: ess, clock, create } = await setup({ model: "home-8-10", inverter });
+        const { ctx, handle } = await create("ess", "ess", provides);
+        await handle.start?.();
+        await settle(ctx);
+        clock.advance(5000);
+        await settle(ctx, 2);
+        expect((ctx.latest("battery@1") as { phases?: number }).phases).toBe(phases);
+        expect(infoCalls(ess)).toHaveLength(1);
+        await ess.close();
+      }
+    },
+  );
+
+  it("Systeminfo scheitert ohne Steuerung: eine Warnung, das Gerät läuft ohne Phasen", async () => {
+    const { fake: ess, clock, create } = await setup({ model: "home-8-10" });
+    ess.state.infoFails = true;
+    const { ctx, handle } = await create("ess", "ess", ["meter.power@1", "battery@1"]);
+    await handle.start?.();
+    await settle(ctx);
+    clock.advance(5000);
+    await settle(ctx, 2);
+    expect(ctx.latest("battery@1")).toEqual({ soc: 55, power: -1000 });
+    expect(ctx.lines.filter((line) => line.includes("lg ess system info failed"))).toHaveLength(1);
+  });
+
+  it("Systeminfo scheitert mit Steuerung: Fehler der Abfrage, danach erneut", async () => {
+    const { fake: ess, clock, create } = await setup({ model: "home-8-10" });
+    ess.state.infoFails = true;
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    expect(ctx.published).toEqual([]);
+    ess.state.infoFails = false;
+    clock.advance(5000);
+    await until(() => ctx.published.some((each) => each.capability === "battery@1"));
+    expect(ctx.latest("battery@1")).toMatchObject({ phases: 3 });
   });
 });
 
@@ -526,10 +600,39 @@ describe("LG ESS: Debug-Log", () => {
       'level=debug msg="lg ess login" ess=127.0.0.1 ok=true',
     ]);
     expect(linesWith(ctx, "lg battery settings")).toEqual([
-      'level=debug msg="lg battery settings" backup=false backupSoc=20 autocharge=false mode=normal',
+      'level=debug msg="lg battery settings" backup=false backupSoc=20 autocharge=false mode=normal algSetting=1 winterSetting=off winterStatus=off safetySoc=5',
     ]);
     expect(linesWith(ctx, "lg ess model")).toHaveLength(1);
     expect(linesWith(ctx, "lg ess model")[0]).toMatch(/model=home-15 isGridSelling=/);
+  });
+
+  it("loggt Wechselrichter und Kapazität, nie die Seriennummer", async () => {
+    const { create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    await handle.test?.();
+    expect(linesWith(ctx, "lg ess firmware")).toEqual([
+      'level=info msg="lg ess firmware" version=10.10.7480 controllable=true inverter=D008KE1N211 batteryCapacity=142 phases=3',
+    ]);
+    expect(ctx.lines.join("\n")).not.toContain(FAKE_SERIAL);
+  });
+
+  it("loggt die Richtungsfelder bei jedem Wechsel des Netzladens", async () => {
+    const { fake, clock, create } = await setup({ model: "home-8-10" });
+    const { ctx, handle } = await create("ess");
+    await handle.start?.();
+    await settle(ctx);
+    for (const [index, autocharge] of [true, true, false].entries()) {
+      fake.state.autocharge = autocharge;
+      clock.advance(5000);
+      await settle(ctx, index + 2);
+    }
+    const values = linesWith(ctx, "lg grid charging").map(
+      (l) => /isChargingFromGrid=(\d)/.exec(l)?.[1],
+    );
+    expect(values).toEqual(["0", "1", "0"]);
+    expect(linesWith(ctx, "lg grid charging")[1]).toContain("isBatteryCharging=1");
   });
 
   it("loggt eine abgelaufene Sitzung mit Pfad", async () => {

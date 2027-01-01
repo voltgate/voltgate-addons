@@ -28,8 +28,10 @@ import {
   directionOf,
   firmwareBuild,
   parseHome,
-  pmsVersionOf,
+  phasesOf,
+  systemInfoOf,
   type BatterySettings,
+  type SystemInfo,
 } from "./readings.js";
 import { testConnection } from "./test-connection.js";
 
@@ -115,12 +117,19 @@ export const essGrid: DeviceType<EssConfig> = {
   },
 };
 
+/** Steuerbar ab Firmware-Build 7430; Phasen nur für Wechselrichter mit bekanntem Anschluss */
+interface EssSystem {
+  controllable: boolean;
+  phases: 3 | null;
+}
+
 /**
  * PV und Batterie eines ESS; Steuerung nur mit `battery.control@1` (ab Firmware-Build 7430). Der
  * Modus kommt aus den Einstellungen des ESS, gelesen alle 30 s und nach jedem Schreiben
  */
 class EssBattery {
-  private controllable: boolean | null = null;
+  /** Aus der Systeminfo, gelesen einmal je Start */
+  private system: EssSystem | null = null;
   private soc: number | null = null;
   private settings: { at: number; value: BatterySettings } | null = null;
   private readonly limits: SocLimits;
@@ -157,23 +166,31 @@ class EssBattery {
   }
 
   async poll(): Promise<void> {
-    this.controllable ??= await this.detectControl();
+    const { controllable, phases } = (this.system ??= await this.readSystem());
     const body = await this.connection.home();
     const model = detectModel(body);
-    this.changes.debug("lg ess model", { model, ...directionOf(body) }, { state: model });
+    this.logDirection(model, directionOf(body));
     const reading = parseHome(model, body);
     this.soc = reading.soc;
     this.ctx.publish("meter.power@1", { power: reading.pv });
     // Reserve nur mit Steuerung: Nur dann schreibt das Addon `minSoc` als Entladegrenze im Modus `normal`
-    const reserve = this.controllable ? { reserveSoc: this.limits.minSoc } : {};
-    this.ctx.publish("battery@1", { soc: reading.soc, power: reading.battery, ...reserve });
-    if (this.controllable) await this.publishMode(false);
+    const reserve = controllable ? { reserveSoc: this.limits.minSoc } : {};
+    const values = { soc: reading.soc, power: reading.battery, ...reserve };
+    this.ctx.publish("battery@1", { ...values, ...(phases && { phases }) });
+    if (controllable) await this.publishMode(false);
+  }
+
+  /** Richtungsfelder beim Wechsel des Modells und bei jedem Wechsel des Netzladens */
+  private logDirection(model: string, direction: Record<string, string | number>): void {
+    this.changes.debug("lg ess model", { model, ...direction }, { state: model });
+    const state = direction.isChargingFromGrid;
+    if (state !== undefined) this.changes.debug("lg grid charging", direction, { state });
   }
 
   async setMode(mode: unknown): Promise<void> {
     if (!BATTERY_MODES.includes(mode as BatteryMode))
       throw new EssError("control", `Unknown battery mode ${String(mode)}`);
-    if (this.controllable === false)
+    if (this.system?.controllable === false)
       throw new EssError("control", `Battery control needs PMS build ${CONTROL_MIN_BUILD}`);
     if (mode !== "normal") this.checkLimits(mode as BatteryMode);
     const soc = this.soc ?? (await this.readSoc());
@@ -205,8 +222,9 @@ class EssBattery {
   private async readSettings(): Promise<BatterySettings> {
     const value = await this.connection.readBatterySettings();
     this.settings = { at: this.ctx.clock.now(), value };
+    const { extra, ...settings } = value;
     const mode = modeOf(value, this.limits);
-    this.changes.debug("lg battery settings", { ...value, mode });
+    this.changes.debug("lg battery settings", { ...settings, mode, ...extra });
     return value;
   }
 
@@ -221,13 +239,28 @@ class EssBattery {
     return parseHome(detectModel(body), body).soc;
   }
 
-  /** Ohne `battery.control@1` in `ctx.provides` (Test ohne Steuerung) nie steuerbar */
-  private async detectControl(): Promise<boolean> {
-    if (!this.ctx.provides.includes("battery.control@1")) return false;
-    const version = pmsVersionOf(await this.connection.systemInfo());
+  /**
+   * Ohne `battery.control@1` in `ctx.provides` (Test ohne Steuerung) nie steuerbar; dann ist die
+   * Systeminfo verzichtbar. Mit Steuerung ist ein Fehler ein Fehler der Abfrage
+   */
+  private async readSystem(): Promise<EssSystem> {
+    if (this.ctx.provides.includes("battery.control@1"))
+      return this.systemOf(systemInfoOf(await this.connection.systemInfo()), true);
+    try {
+      return this.systemOf(systemInfoOf(await this.connection.systemInfo()), false);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      this.ctx.logger.warn("lg ess system info failed", { error });
+      return { controllable: false, phases: null };
+    }
+  }
+
+  private systemOf({ version, ...device }: SystemInfo, control: boolean): EssSystem {
     const build = firmwareBuild(version);
-    const controllable = build !== null && build >= CONTROL_MIN_BUILD;
-    this.ctx.logger.info("lg ess firmware", { version, controllable });
-    return controllable;
+    const controllable = control && build !== null && build >= CONTROL_MIN_BUILD;
+    const phases = phasesOf(device.inverter);
+    const fields = { version, controllable, ...device, ...(phases && { phases }) };
+    this.ctx.logger.info("lg ess firmware", fields);
+    return { controllable, phases };
   }
 }
