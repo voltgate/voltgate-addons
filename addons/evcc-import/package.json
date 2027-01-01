@@ -1,6 +1,6 @@
 {
   "name": "@voltgate/addon-evcc-import",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Guide for switching from evcc to voltgate, with import of history and charging sessions",

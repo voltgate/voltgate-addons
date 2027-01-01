@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.1.0 (2027-01-01)
+
 - Das Addon heißt jetzt „Umstieg von evcc“ und führt dich in neun Schritten von evcc zu voltgate. Es
   zeigt, was erledigt ist und was noch fehlt, und öffnet immer den nächsten offenen Schritt. Der
   Import der Historie ist Schritt 4
