@@ -12,7 +12,7 @@
   wieder startest
 - Regelt voltgate, ohne dass du das Stoppen von evcc bestätigt hast, warnt die Seite
 - Damit Ladevorgänge aus dem Schattenbetrieb nicht doppelt erscheinen, aktualisiere zuerst voltgate. Du
-  brauchst dafür eine neuere Version als 0.35.0
+  brauchst dafür voltgate 0.36.0 oder neuer
 - Historie übernehmen: Die Seite erklärt jetzt den Weg über die Sicherung, die du in evcc selbst
   herunterlädst. evcc darf dabei weiterlaufen. Die Kopie per Terminal geht weiterhin, aber erst,
   wenn evcc gestoppt ist, sonst fehlen die neuesten Einträge
@@ -22,7 +22,7 @@
 - Ein Ladevorgang, der bei der Sicherung noch läuft, wird nicht mehr mit halbem Stand übernommen. Der
   Bericht nennt ihn, und die nächste Sicherung bringt ihn vollständig
 - Tage, die voltgate nur teilweise aufgezeichnet hat, ergänzt der Import auf den ganzen Tag. Auch dafür
-  brauchst du eine neuere Version von voltgate als 0.35.0
+  brauchst du voltgate 0.36.0 oder neuer
 - Die Zuordnung weist darauf hin, dass ein späterer Import nichts mehr ändert, was schon übernommen ist
 - Eine verschlüsselte Sicherung aus evcc lehnt das Addon ab und sagt, was zu tun ist
 
