@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 2.4.0 (2027-01-01)
+
 - Meldet beim LG ESS Home 8 und Home 10 drei Phasen an voltgate. Damit rechnet voltgate die Last am
   Netzanschluss beim Netzladen richtig
 - Log bei „Debug“: zeigt, wann das ESS aus dem Netz lädt, und weitere Einstellungen der Batterie.
