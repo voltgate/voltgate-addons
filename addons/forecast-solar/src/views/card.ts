@@ -89,12 +89,18 @@ export class ForecastSolarCard extends LitElement {
         color: var(--voltgate-color-muted);
         font-size: var(--voltgate-font-size-hint);
       }
+      /* Striche 4 px, Lücken 3 px wie im Diagramm; einen so kurzen dashed-Rahmen zeichnet Chrome durchgezogen */
       .dash {
-        width: 12px;
-        border-top: 2px dashed var(--voltgate-color-pv);
+        width: 18px;
+        height: 2px;
+        background: repeating-linear-gradient(
+          90deg,
+          var(--voltgate-color-pv) 0 4px,
+          transparent 4px 7px
+        );
       }
       .solid {
-        width: 12px;
+        width: 18px;
         border-top: 2.5px solid var(--voltgate-color-pv);
       }
       .missing {

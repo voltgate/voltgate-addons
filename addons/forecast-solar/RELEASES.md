@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Übersicht → PV-Prognose: Die Linie „Prognose“ ist in der Legende jetzt gestrichelt wie im Diagramm
+
 ## 1.4.1 (2026-12-29)
 
 - Braucht voltgate 0.27.0
