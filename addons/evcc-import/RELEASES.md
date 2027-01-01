@@ -2,6 +2,30 @@
 
 ## Unveröffentlicht
 
+- Das Addon heißt jetzt „Umstieg von evcc“ und führt dich in neun Schritten von evcc zu voltgate. Es
+  zeigt, was erledigt ist und was noch fehlt, und öffnet immer den nächsten offenen Schritt. Der
+  Import der Historie ist Schritt 4
+- Umstellen: Du bekommst die Befehle zum Sichern und Stoppen von evcc, passend für Paket, Docker oder
+  Home Assistant. Erst wenn du bestätigst, dass evcc gestoppt ist, kannst du den Schattenbetrieb
+  beenden
+- Zurück zu evcc: Der Rückweg schaltet zuerst den Schattenbetrieb ein und zeigt danach, wie du evcc
+  wieder startest
+- Regelt voltgate, ohne dass du das Stoppen von evcc bestätigt hast, warnt die Seite
+- Damit Ladevorgänge aus dem Schattenbetrieb nicht doppelt erscheinen, aktualisiere zuerst voltgate. Du
+  brauchst dafür eine neuere Version als 0.35.0
+- Historie übernehmen: Die Seite erklärt jetzt den Weg über die Sicherung, die du in evcc selbst
+  herunterlädst. evcc darf dabei weiterlaufen. Die Kopie per Terminal geht weiterhin, aber erst,
+  wenn evcc gestoppt ist, sonst fehlen die neuesten Einträge
+- Nach dem Import löscht das Addon die hochgeladene Datei, denn sie enthält auch Zugangsdaten deiner
+  Geräte. Eine Datei aus einem früheren Import löscht es beim nächsten Start. Scheitert der Import,
+  bleibt die Datei für einen neuen Versuch
+- Ein Ladevorgang, der bei der Sicherung noch läuft, wird nicht mehr mit halbem Stand übernommen. Der
+  Bericht nennt ihn, und die nächste Sicherung bringt ihn vollständig
+- Tage, die voltgate nur teilweise aufgezeichnet hat, ergänzt der Import auf den ganzen Tag. Auch dafür
+  brauchst du eine neuere Version von voltgate als 0.35.0
+- Die Zuordnung weist darauf hin, dass ein späterer Import nichts mehr ändert, was schon übernommen ist
+- Eine verschlüsselte Sicherung aus evcc lehnt das Addon ab und sagt, was zu tun ist
+
 ## 1.0.4 (2026-12-23)
 
 - Log: Beim Log-Level „Debug“ steht im Log, wie viele Quellen die hochgeladene Datei hat und wie

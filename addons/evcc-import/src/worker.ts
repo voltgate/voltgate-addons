@@ -1,18 +1,27 @@
-// evcc-Import: Historie (15-Minuten-Energie, Tagesenergie) und Sitzungen aus einer hochgeladenen
-// evcc.db übernehmen. Routen für die Seite: Zustand (Long-Poll), Vorschau, Import, Datei verwerfen.
+// Umstieg von evcc: Historie (15-Minuten-Energie, Tagesenergie) und Sitzungen aus einer hochgeladenen
+// evcc.db übernehmen und den Fortschritt des Umstiegs merken. Routen für die Seite: Import mit Zustand
+// (Long-Poll), Vorschau und Verwerfen der Datei, dazu Bestätigungen lesen, setzen und zurücksetzen.
 import { defineAddon, HttpError, reply, type AddonContext } from "@voltgate/sdk/worker";
 import { ImportJob } from "./job.js";
+import { ProgressStore } from "./progress.js";
 import type { Mapping } from "./types.js";
 
 /** Längste Wartezeit eines Long-Polls auf `GET state?after=<version>` */
 const WAIT_MS = 2000;
 
-let job: ImportJob | undefined;
-
-function current(): ImportJob {
-  if (!job) throw new HttpError(503, "not-ready", "evcc-import is starting");
-  return job;
+interface Services {
+  job: ImportJob;
+  progress: ProgressStore;
 }
+
+let services: Services | undefined;
+
+function ready(): Services {
+  if (!services) throw new HttpError(503, "not-ready", "evcc-import is starting");
+  return services;
+}
+
+const current = () => ready().job;
 
 /** `{ mapping: { <source>: <ziel> | null } }` */
 function mappingOf(body: unknown): Mapping {
@@ -37,8 +46,9 @@ async function start(ctx: AddonContext): Promise<void> {
       .accept(file)
       .catch((err: unknown) => ctx.logger.error("upload failed", { error: String(err) }));
   });
-  await created.restore();
-  job = created;
+  const progress = new ProgressStore(ctx);
+  await Promise.all([created.restore(), progress.restore()]);
+  services = { job: created, progress };
 }
 
 export default defineAddon({
@@ -60,5 +70,14 @@ export default defineAddon({
       handler: (request) => reply(202, current().start(mappingOf(request.body))),
     },
     "DELETE /file": { scope: "admin", handler: () => current().clear() },
+    "GET /progress": { scope: "admin", handler: () => ready().progress.info() },
+    "PUT /progress": {
+      scope: "admin",
+      handler: (request) => ready().progress.change(request.body),
+    },
+    "POST /progress/reset": {
+      scope: "admin",
+      handler: (request) => ready().progress.reset(request.body),
+    },
   },
 });

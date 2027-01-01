@@ -84,6 +84,7 @@ export class ImportReport extends LitElement {
         <li>${t("evcc-import.report.quarters", { ...quarters })}</li>
         <li>${t("evcc-import.report.days", { ...days })}</li>
         <li>${t("evcc-import.report.sessions", { ...sessions })}</li>
+        ${sessions.running ? html`<li>${t("evcc-import.report.running", { count: sessions.running })}</li>` : nothing}
       </ul>
       <p class="hint">${t("evcc-import.report.finished", { time })}</p>
       <voltgate-button @click=${() => this.ctx.navigate("/history")}>

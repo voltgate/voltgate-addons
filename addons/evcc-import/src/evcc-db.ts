@@ -1,8 +1,9 @@
 // Lesender Zugriff auf eine hochgeladene evcc.db (node:sqlite, readOnly): Schema prüfen, Entities,
 // Ladepunkte, Slots, Tage und Sitzungen in Blöcken (Keyset über ts, day bzw. id)
 import type { Reason } from "@voltgate/sdk/schema";
+import { closeSync, openSync, readSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { EvccSession } from "./convert.js";
+import { parseEvccTime, type EvccSession } from "./convert.js";
 
 /** Tabellen und Spalten, die der Import aus evcc 0.321 liest */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -23,6 +24,21 @@ export class EvccDbError extends Error {
 
 type Row = Record<string, SQLInputValue>;
 
+/** Anfang einer mit age verschlüsselten Datei (Sicherung aus evcc ab 0.322 mit Passwort) */
+const AGE_HEADER = "age-encryption.org/v1";
+
+/** Ist die Datei eine verschlüsselte Sicherung? Liest nur die ersten Bytes */
+export function isEncrypted(path: string): boolean {
+  const start = Buffer.alloc(AGE_HEADER.length);
+  const fd = openSync(path, "r");
+  try {
+    readSync(fd, start, 0, start.length, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return start.toString("latin1") === AGE_HEADER;
+}
+
 /** Textspalte; NULL und Binärdaten als leerer Text */
 function text(value: SQLInputValue | undefined): string {
   if (typeof value === "string") return value;
@@ -30,20 +46,28 @@ function text(value: SQLInputValue | undefined): string {
 }
 
 export class EvccDb {
+  /** Laufende Ladevorgänge: Id → Ladepunkt; überall ausgelassen außer in `runningSessions` */
+  private running = new Map<number, string>();
+
   private constructor(private readonly db: DatabaseSync) {}
 
   /** Öffnet nur lesend und prüft das Schema; wirft `EvccDbError` */
   static open(path: string): EvccDb {
     let db: DatabaseSync;
     try {
+      if (isEncrypted(path)) throw new EvccDbError({ key: "evcc-import.error.encrypted" });
       db = new DatabaseSync(path, { readOnly: true });
       db.prepare("SELECT count(*) FROM sqlite_master").get();
-    } catch {
+    } catch (err) {
+      if (err instanceof EvccDbError) throw err;
       // Keine SQLite-Datei (oder beschädigt): erwarteter Fehler, als Text für die Seite
       throw new EvccDbError({ key: "evcc-import.error.notSqlite" });
     }
     const evcc = new EvccDb(db);
-    evcc.guard(() => evcc.checkSchema());
+    evcc.guard(() => {
+      evcc.checkSchema();
+      evcc.running = evcc.findRunning();
+    });
     return evcc;
   }
 
@@ -93,10 +117,35 @@ export class EvccDb {
     }));
   }
 
+  /**
+   * Der letzte Ladevorgang je Ladepunkt läuft noch, wenn er kein Ende hat. Übernommen bliebe er für immer
+   * auf dem Stand der Sicherung, denn Vorhandenes ändert ein späterer Import nicht. Frühere ohne Ende
+   * hat evcc nicht abgeschlossen (z. B. Absturz).
+   */
+  private findRunning(): Map<number, string> {
+    const sql = `SELECT id, loadpoint, finished FROM sessions
+      WHERE id IN (SELECT MAX(id) FROM sessions GROUP BY loadpoint)`;
+    const open = (this.db.prepare(sql).all() as Row[]).filter(
+      (row) => parseEvccTime(row.finished) === null,
+    );
+    return new Map(open.map((row) => [Number(row.id), text(row.loadpoint)]));
+  }
+
+  /** SQL-Bedingung ohne laufende Ladevorgänge; die Ids sind Zahlen aus der Datenbank */
+  private get finishedOnly(): string {
+    return `id NOT IN (${[-1, ...this.running.keys()].join(", ")})`;
+  }
+
+  /** Zahl der laufenden Ladevorgänge der Ladepunkte `titles` */
+  runningSessions(titles: readonly string[]): number {
+    return [...this.running.values()].filter((title) => titles.includes(title)).length;
+  }
+
   /** Ladepunkte aus `sessions` (Titel) mit Anzahl der Sitzungen */
   loadpoints(): LoadpointRow[] {
     const sql = `SELECT loadpoint, COUNT(*) AS sessions, MIN(created) AS first,
-      MAX(created) AS last FROM sessions GROUP BY loadpoint ORDER BY loadpoint`;
+      MAX(created) AS last FROM sessions WHERE ${this.finishedOnly}
+      GROUP BY loadpoint ORDER BY loadpoint`;
     return (this.db.prepare(sql).all() as Row[]).map((row) => ({
       ...{ title: text(row.loadpoint), sessions: Number(row.sessions) },
       ...{ first: row.first, last: row.last },
@@ -126,14 +175,14 @@ export class EvccDb {
   sessions(titles: readonly string[], after: number, limit: number): EvccSession[] {
     const sql = `SELECT id, created, finished, loadpoint, charged_kwh, charge_duration,
       solar_percentage, price FROM sessions WHERE loadpoint IN (${marks(titles)}) AND id > ?
-      ORDER BY id LIMIT ?`;
+      AND ${this.finishedOnly} ORDER BY id LIMIT ?`;
     return this.db.prepare(sql).all(...titles, after, limit) as unknown as EvccSession[];
   }
 
   /** Anzahl und Energie [kWh] der Sitzungen der Ladepunkte `titles` */
   sessionTotals(titles: readonly string[]): { count: number; energy: number } {
     const sql = `SELECT COUNT(*) AS n, SUM(charged_kwh) AS energy FROM sessions
-      WHERE loadpoint IN (${marks(titles)})`;
+      WHERE loadpoint IN (${marks(titles)}) AND ${this.finishedOnly}`;
     const row = this.db.prepare(sql).get(...titles) as Row;
     return { count: Number(row.n), energy: num(row.energy) };
   }

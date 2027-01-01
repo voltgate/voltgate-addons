@@ -14,7 +14,7 @@ Addon hat eine eigene Version, eigene Releases (`<id>-v<version>`) und eigene Re
 | `forecast-solar` | PV-Prognose je Dachfläche über Forecast.Solar, Karte für die Übersicht                  |
 | `open-meteo`     | Aktuelles Wetter am Standort über Open-Meteo für die Übersicht                          |
 | `notify`         | Benachrichtigungen über ntfy, Telegram oder Webhook                                     |
-| `evcc-import`    | Historie und Ladevorgänge aus einer `evcc.db` übernehmen                                |
+| `evcc-import`    | Umstieg von evcc: Leitfaden mit Rückweg, Import von Historie und Ladevorgängen          |
 
 Views, Strategien und den Simulator bringt voltgate selbst mit; sie liegen im Core-Repo.
 

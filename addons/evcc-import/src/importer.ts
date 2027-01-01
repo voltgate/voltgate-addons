@@ -55,7 +55,7 @@ class ImportRun {
   private readonly counts = {
     quarters: { written: 0, skipped: 0 },
     days: { written: 0, skipped: 0 },
-    sessions: { written: 0, skipped: 0, incomplete: 0 },
+    sessions: { written: 0, skipped: 0, incomplete: 0, running: 0 },
   };
 
   constructor(
@@ -93,6 +93,7 @@ class ImportRun {
   }
 
   async sessions(targets: Map<string, string>): Promise<void> {
+    this.counts.sessions.running = this.options.db.runningSessions([...targets.keys()]);
     for (let after = 0; targets.size > 0;) {
       const rows = this.options.db.sessions([...targets.keys()], after, BLOCK);
       if (rows.length === 0) return;

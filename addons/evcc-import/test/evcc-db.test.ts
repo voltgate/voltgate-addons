@@ -62,6 +62,20 @@ describe("EvccDb", () => {
     expect(await readFile(FIXTURE)).toEqual(before);
   });
 
+  it("lässt nur den letzten Ladevorgang ohne Ende aus", async () => {
+    const db = EvccDb.open(FIXTURE);
+    expect(db.sessions(["Garage", "Carport"], 0, 10).map((s) => s.id)).toEqual([1, 2, 3]);
+    expect(db.sessionTotals(["Garage"])).toEqual({ count: 2, energy: 17 });
+    expect([db.runningSessions(["Garage"]), db.runningSessions(["Carport"])]).toEqual([1, 0]);
+    db.close();
+    const ended = EvccDb.open(
+      await variant("UPDATE sessions SET finished = '2026-03-02 21:00:00+01:00' WHERE id = 4"),
+    );
+    expect(ended.sessionTotals(["Garage"])).toEqual({ count: 3, energy: 20 });
+    expect(ended.runningSessions(["Garage"])).toBe(0);
+    ended.close();
+  });
+
   it("schlägt Ziele nach Titel vor und fasst PV-Anlagen zusammen", () => {
     const db = EvccDb.open(FIXTURE);
     const sources = sourcesOf(db.entities(), db.loadpoints());
@@ -83,6 +97,16 @@ describe("EvccDb", () => {
     const file = join(dir, "evcc.db");
     await writeFile(file, "kein sqlite ".repeat(100));
     expect(reasonOf(file)).toEqual({ key: "evcc-import.error.notSqlite" });
+  });
+
+  it("erkennt eine verschlüsselte Sicherung an ihrer Kennung", async () => {
+    const file = join(dir, "evcc.db");
+    await writeFile(file, "age-encryption.org/v1\n-> scrypt abc 18\n" + "x".repeat(200));
+    expect(reasonOf(file)).toEqual({ key: "evcc-import.error.encrypted" });
+  });
+
+  it("meldet eine fehlende Datei wie eine ungültige", () => {
+    expect(reasonOf(join(dir, "fehlt.db"))).toEqual({ key: "evcc-import.error.notSqlite" });
   });
 
   it("erkennt das alte Schema der Meter-Tabelle", async () => {

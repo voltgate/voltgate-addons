@@ -3,7 +3,7 @@
   "version": "1.0.4",
   "private": true,
   "type": "module",
-  "description": "Import history and charging sessions from an evcc.db",
+  "description": "Guide for switching from evcc to voltgate, with import of history and charging sessions",
   "license": "Apache-2.0",
   "scripts": {
     "build": "voltgate-addon build",

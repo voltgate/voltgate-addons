@@ -1,298 +1,330 @@
-// Seite „evcc-Import“: Link zur Checkliste für den Umstieg, Anleitung zum Kopieren der evcc.db, Upload,
-// Zuordnung mit Vorschlägen, Vorschau, Import mit Fortschritt (Long-Poll auf `state?after=<version>`,
-// ohne Timer) und Bericht
-import type { ConsumerList } from "@voltgate/sdk/schema";
-import { apiErrorText, LiveController, type ViewContext } from "@voltgate/sdk/view";
+// Seite „Umstieg von evcc“: Rahmen des Leitfadens. Lädt den Stand, öffnet den ersten offenen Pflichtschritt
+// und zeigt Liste, Inhalt, Warnung und Rückweg; der Inhalt je Gruppe steht in eigenen Elementen.
+import type { ControlSummary } from "@voltgate/sdk/schema";
+import { apiErrorText, type ViewContext } from "@voltgate/sdk/view";
 import { html, LitElement, nothing } from "lit";
-import { suggestMapping, type ConsumerNode } from "../mapping.js";
-import type { ImportState, Mapping, Preview } from "../types.js";
-import { numberText } from "./format.js";
-import "./mapping-table.js";
-import type { MappingChange } from "./mapping-table.js";
-import "./result.js";
+import {
+  controllerOf,
+  currentStep,
+  needsStopWarning,
+  staleConfirmations,
+  STEP_COUNT,
+  stepsOf,
+  type Facts,
+  type StepView,
+} from "../steps.js";
+import type { ImportState, ProgressInfo } from "../types.js";
+import { loadFacts, type CoreFacts } from "./facts.js";
+import "./import-step.js";
+import { pageStyles } from "./page-styles.js";
+import "./step-compare.js";
+import "./step-finish.js";
+import "./step-list.js";
+import "./step-prepare.js";
+import "./step-switch.js";
 import { importStyles } from "./styles.js";
+import "./way-back.js";
 
-const SCP_COMMAND = "scp pi:/var/lib/evcc/evcc.db .";
-/** Anleitung für den Umstieg von evcc in der Dokumentation von voltgate */
-export const MIGRATION_GUIDE_URL =
-  "https://github.com/voltgate/voltgate/blob/main/docs/migration-from-evcc.md";
-const MB = 1024 * 1024;
+const HISTORY_STEP = 4;
+const STOP_STEP = 5;
+const PILL = { evcc: "info", nobody: "warning", voltgate: "success" } as const;
 
 export class ImportPage extends LitElement {
   static override properties = {
     ctx: { attribute: false },
-    state: { state: true },
-    mapping: { state: true },
-    preview: { state: true },
-    busy: { state: true },
+    core: { state: true },
+    importedAt: { state: true },
+    selected: { state: true },
+    listOpen: { state: true },
+    back: { state: true },
     error: { state: true },
   };
-  static override styles = importStyles;
+  static override styles = [importStyles, pageStyles];
   declare ctx: ViewContext;
-  declare state: ImportState | null;
-  /** Eigene Auswahl; `null`: Vorschläge nach Namen */
-  declare mapping: Mapping | null;
-  declare preview: Preview | null;
-  declare busy: boolean;
+  /** Stand aus dem Core; `null`, bis er geladen ist */
+  declare core: CoreFacts | null;
+  declare importedAt: number | null;
+  declare selected: number;
+  /** Unter 900 px: Liste statt Balken */
+  declare listOpen: boolean;
+  /** Rückweg statt eines Schritts */
+  declare back: boolean;
   declare error: string;
-  private following = false;
-  private readonly consumers = new LiveController<ConsumerList>(this, {
-    topic: "consumers",
-    ctx: () => this.ctx,
-  });
+  private offs: (() => void)[] = [];
+  private offControl: (() => void) | undefined;
+  private dryRun: boolean | undefined;
+  private loads = 0;
 
   constructor() {
     super();
-    this.state = null;
-    this.mapping = null;
-    this.preview = null;
-    this.busy = false;
+    this.core = null;
+    this.importedAt = null;
+    this.selected = 0;
+    this.listOpen = false;
+    this.back = false;
     this.error = "";
   }
 
-  private offEnv: (() => void) | undefined;
+  private get admin(): boolean {
+    return this.ctx.session().scope === "admin";
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // Seitenkopf folgt Hell/Dunkel der Shell
-    this.offEnv = this.ctx.onEnvChange(() => this.requestUpdate());
-    void this.guard(async () => {
-      await this.load();
-      await this.follow();
-    });
+    // Sprache, Hell/Dunkel und Anmeldung
+    this.offs = [this.ctx.onEnvChange(() => this.begin())];
+    this.begin();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.offEnv?.();
+    for (const off of [...this.offs, this.offControl]) off?.();
+    this.offs = [];
+    this.offControl = undefined;
   }
 
-  private get nodes(): ConsumerNode[] {
-    return (this.consumers.value?.consumers ?? []).map(({ id, name }) => ({ id, name }));
+  /** Ohne Admin-Rechte keine Anfrage: Alle Angaben brauchen sie */
+  private begin(): void {
+    this.requestUpdate();
+    if (!this.admin || this.offControl) return;
+    this.offControl = this.ctx.subscribe("control", undefined, (payload) =>
+      this.onControl(payload as ControlSummary | null),
+    );
+    void this.load();
   }
 
-  private get effectiveMapping(): Mapping {
-    return this.mapping ?? suggestMapping(this.state?.sources ?? [], this.nodes);
+  /** Schattenbetrieb woanders umgeschaltet: neu laden */
+  private onControl(summary: ControlSummary | null): void {
+    if (!summary) return;
+    const changed = this.dryRun !== undefined && this.dryRun !== summary.dryRun;
+    this.dryRun = summary.dryRun;
+    if (changed) void this.load();
+  }
+
+  /** Grenze für Fehler beim Laden; nur die letzte von mehreren Anfragen zählt */
+  private async load(): Promise<void> {
+    const load = ++this.loads;
+    try {
+      const core = await this.fresh(await loadFacts(this.ctx));
+      if (load !== this.loads) return;
+      this.core = core;
+      this.error = "";
+      this.selected ||= currentStep(stepsOf(this.factsOf(core)));
+    } catch (err) {
+      if (load === this.loads) this.error = apiErrorText(this.ctx.t, err);
+    }
+  }
+
+  /** Bestätigungen aus einem früheren Versuch zurücksetzen */
+  private async fresh(core: CoreFacts): Promise<CoreFacts> {
+    const steps = staleConfirmations(this.factsOf(core));
+    if (steps.length === 0) return core;
+    const init = { method: "POST", body: { steps } } as const;
+    const { now, ...progress } = await this.ctx.api<ProgressInfo>("progress/reset", init);
+    return { ...core, progress, now };
+  }
+
+  private factsOf(core: CoreFacts): Facts {
+    return { ...core, importedAt: this.importedAt };
   }
 
   override render() {
+    const t = this.ctx.t;
     return html`<voltgate-page-header
-        heading=${this.ctx.t("evcc-import.nav")}
-        subtitle=${this.ctx.t("evcc-import.description")}
+        heading=${t("evcc-import.nav")}
+        subtitle=${t("evcc-import.subtitle")}
         theme=${this.ctx.theme()}
-      ></voltgate-page-header>
-      <div class="stack">
-        ${this.renderUpload()}
-        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-        ${this.state ? this.renderState(this.state) : nothing}
-      </div>`;
+        >${this.core && this.admin ? this.renderPill(this.factsOf(this.core)) : nothing}
+      </voltgate-page-header>
+      ${this.admin ? this.renderPage() : this.renderNoAdmin()}`;
   }
 
-  private renderUpload() {
-    const t = this.ctx.t;
-    return html`<voltgate-card heading=${t("evcc-import.upload.title")}>
-      <p data-testid="guide">
-        ${t("evcc-import.guide.text")}
-        <a href=${MIGRATION_GUIDE_URL} target="_blank" rel="noopener noreferrer"
-          >${t("evcc-import.guide.link")}</a
-        >
-      </p>
-      <p>${t("evcc-import.intro")}</p>
-      <pre><code>${SCP_COMMAND}</code></pre>
-      <p class="hint">${t("evcc-import.scpHint")}</p>
-      <div class="actions">${this.renderInput()} ${this.renderFile()}</div>
-    </voltgate-card>`;
+  private renderPill(facts: Facts) {
+    const who = controllerOf(facts);
+    return html`<voltgate-badge slot="actions" variant=${PILL[who]} data-testid="controller"
+      >${this.ctx.t(`evcc-import.controller.${who}`)}</voltgate-badge
+    >`;
   }
 
-  private renderInput() {
-    const importing = this.state?.phase === "importing";
-    return html`<label>
-      ${this.ctx.t("evcc-import.upload.label")}
-      <input
-        type="file"
-        accept=".db,application/vnd.sqlite3,application/x-sqlite3"
-        ?disabled=${this.busy || importing}
-        @change=${this.onFile}
-      />
-    </label>`;
+  private renderNoAdmin() {
+    return html`<voltgate-banner data-testid="no-admin">
+      <voltgate-icon slot="icon" name="lock" size="18"></voltgate-icon>
+      ${this.ctx.t("evcc-import.noAdmin")}
+    </voltgate-banner>`;
   }
 
-  private renderFile() {
-    const t = this.ctx.t;
-    const file = this.state?.file;
-    if (!file || this.state?.phase === "importing") return nothing;
-    const size = numberText(this.ctx, file.size / MB);
-    return html`<span data-testid="uploaded-file"
-        >${t("evcc-import.upload.file", { name: file.name, size })}</span
+  private renderPage() {
+    if (this.core) return this.renderGuide(this.factsOf(this.core));
+    return this.error ? this.renderLoadError() : nothing;
+  }
+
+  private renderLoadError() {
+    return html`<voltgate-banner variant="danger" role="alert" data-testid="load-error">
+      <voltgate-icon slot="icon" name="alert" size="18"></voltgate-icon>${this.error}
+      <voltgate-button slot="actions" @click=${() => this.load()}
+        >${this.ctx.t("evcc-import.reload")}</voltgate-button
       >
-      <voltgate-button
-        variant="secondary"
-        ?disabled=${this.busy}
-        @click=${() => this.run(() => this.discard())}
-      >
-        ${t("evcc-import.upload.discard")}
-      </voltgate-button>`;
+    </voltgate-banner>`;
   }
 
-  private renderState(state: ImportState) {
-    const t = this.ctx.t;
-    const error = state.error
-      ? html`<p class="error" role="alert" data-testid="import-error">
-          ${t(state.error.key, state.error.params)}
-        </p>`
-      : nothing;
-    return html`${error}
-    ${state.sources.length > 0 && state.phase !== "importing" ? this.renderMapping(state) : nothing}
-    ${state.phase === "importing" ? this.renderProgress(state) : nothing}
-    ${state.report ? this.renderReport(state) : nothing}`;
-  }
-
-  private renderMapping(state: ImportState) {
-    const t = this.ctx.t;
-    return html`<voltgate-card heading=${t("evcc-import.mapping.title")}>
-        <p class="hint">${t("evcc-import.mapping.hint")}</p>
-        <evcc-import-mapping
-          .ctx=${this.ctx}
-          .sources=${state.sources}
-          .nodes=${this.nodes}
-          .mapping=${this.effectiveMapping}
-          ?disabled=${this.busy}
-          @mapping-change=${this.onMappingChange}
-        ></evcc-import-mapping>
-        ${this.renderActions()}
-      </voltgate-card>
-      ${this.preview ? this.renderPreview(this.preview) : nothing}`;
-  }
-
-  private renderActions() {
-    const t = this.ctx.t;
-    return html`<div class="actions">
-      <voltgate-button ?disabled=${this.busy} @click=${() => this.run(() => this.loadPreview())}>
-        ${t("evcc-import.preview.button")}
-      </voltgate-button>
-      <voltgate-button
-        variant="primary"
-        ?disabled=${this.busy}
-        @click=${() => this.run(() => this.startImport())}
-      >
-        ${t("evcc-import.import.button")}
-      </voltgate-button>
+  private renderGuide(facts: Facts) {
+    const steps = stepsOf(facts);
+    return html`<div
+      class="guide"
+      ?data-list=${this.listOpen}
+      @step-select=${this.onSelect}
+      @way-back=${this.onBack}
+      @facts-changed=${() => this.load()}
+    >
+      ${this.renderProgress(steps)} ${this.renderList(steps)}
+      <div class="main">
+        ${this.error ? this.renderLoadError() : nothing}
+        ${needsStopWarning(facts) ? this.renderWarning() : nothing}
+        <voltgate-card>${this.renderContent(facts, steps)}</voltgate-card>
+      </div>
     </div>`;
   }
 
-  private renderPreview(preview: Preview) {
-    return html`<voltgate-card
-      heading=${this.ctx.t("evcc-import.preview.title")}
-      data-testid="preview"
-    >
-      <evcc-import-preview
+  private renderList(steps: StepView[]) {
+    return html`<voltgate-card class="list">
+      <evcc-import-steps
         .ctx=${this.ctx}
-        .preview=${preview}
-        .nodes=${this.nodes}
-      ></evcc-import-preview>
+        .steps=${steps}
+        .selected=${this.back ? 0 : this.selected}
+      ></evcc-import-steps>
     </voltgate-card>`;
   }
 
-  private renderProgress(state: ImportState) {
-    const { done, total } = state.progress ?? { done: 0, total: 0 };
-    const text = this.ctx.t("evcc-import.import.running", {
-      done: numberText(this.ctx, done, 0),
-      total: numberText(this.ctx, total, 0),
-    });
-    return html`<voltgate-card data-testid="import-progress">
-      <p role="status">${text}</p>
-      <progress max=${Math.max(total, 1)} value=${done}></progress>
-    </voltgate-card>`;
+  /** Nur unter 900 px sichtbar */
+  private renderProgress(steps: StepView[]) {
+    const t = this.ctx.t;
+    return html`<div class="progress">
+      <div>
+        <strong data-testid="position">${this.positionText()}</strong>
+        <voltgate-button
+          variant="link"
+          data-testid="toggle-list"
+          @click=${() => (this.listOpen = !this.listOpen)}
+          >${t(this.listOpen ? "evcc-import.list.close" : "evcc-import.list.open")}</voltgate-button
+        >
+      </div>
+      <div class="bar" aria-hidden="true">
+        ${steps.map(
+          ({ n, state }) =>
+            html`<i data-state=${state} ?data-current=${n === this.selected && !this.back}></i>`,
+        )}
+      </div>
+    </div>`;
   }
 
-  private renderReport(state: ImportState) {
-    return html`<voltgate-card heading=${this.ctx.t("evcc-import.report.title")}>
-      <evcc-import-report .ctx=${this.ctx} .report=${state.report}></evcc-import-report>
-    </voltgate-card>`;
+  private positionText(): string {
+    return this.ctx.t("evcc-import.position", { n: this.selected, total: STEP_COUNT });
   }
 
-  private readonly onFile = (event: Event): void => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = "";
-    if (file) void this.run(() => this.upload(file));
+  private renderWarning() {
+    const t = this.ctx.t;
+    return html`<voltgate-banner variant="warning" data-testid="stop-warning">
+      <voltgate-icon slot="icon" name="alert" size="18"></voltgate-icon>
+      ${t("evcc-import.warning.text")}
+      <voltgate-button slot="actions" @click=${() => this.select(STOP_STEP)}
+        >${t("evcc-import.warning.button")}</voltgate-button
+      >
+    </voltgate-banner>`;
+  }
+
+  /** Der Import bleibt immer eingehängt, damit ein Schrittwechsel ihn nicht abbricht */
+  private renderContent(facts: Facts, steps: StepView[]) {
+    const history = !this.back && this.selected === HISTORY_STEP;
+    return html`${this.back ? this.renderBackHead() : this.renderStepHead(steps)}
+      <evcc-import-history
+        .ctx=${this.ctx}
+        ?hidden=${!history}
+        @history-state=${this.onHistory}
+      ></evcc-import-history>
+      ${history ? nothing : this.renderStep(facts)}
+      <div class="foot">${this.back ? this.renderBackFoot() : this.renderStepFoot()}</div>`;
+  }
+
+  private renderStepHead(steps: StepView[]) {
+    const group = steps[this.selected - 1]?.group ?? "prepare";
+    return html`<div class="head">
+      <span class="hint">${this.ctx.t(`evcc-import.group.${group}`)} · ${this.positionText()}</span>
+      <h2 tabindex="-1" data-testid="step-title">
+        ${this.ctx.t(`evcc-import.step.${this.selected}`)}
+      </h2>
+    </div>`;
+  }
+
+  private renderBackHead() {
+    return html`<div class="head">
+      <h2 tabindex="-1" data-testid="step-title">${this.ctx.t("evcc-import.back.title")}</h2>
+    </div>`;
+  }
+
+  private renderStep(facts: Facts) {
+    const { ctx, selected: step } = this;
+    if (this.back) return html`<evcc-import-back .ctx=${ctx} .facts=${facts}></evcc-import-back>`;
+    if (step <= 2)
+      return html`<evcc-import-prepare .ctx=${ctx} .facts=${facts} .step=${step}>
+      </evcc-import-prepare>`;
+    if (step === 3)
+      return html`<evcc-import-compare .ctx=${ctx} .facts=${facts}></evcc-import-compare>`;
+    if (step <= 6)
+      return html`<evcc-import-switch .ctx=${ctx} .facts=${facts} .step=${step}>
+      </evcc-import-switch>`;
+    return html`<evcc-import-finish .ctx=${ctx} .facts=${facts} .step=${step}>
+    </evcc-import-finish>`;
+  }
+
+  private renderStepFoot() {
+    const t = this.ctx.t;
+    const { selected } = this;
+    return html`<voltgate-button
+        data-testid="previous"
+        ?disabled=${selected <= 1}
+        @click=${() => this.select(selected - 1)}
+        >${t("evcc-import.previous")}</voltgate-button
+      >
+      <voltgate-button
+        data-testid="next"
+        ?disabled=${selected >= STEP_COUNT}
+        @click=${() => this.select(selected + 1)}
+        >${t("evcc-import.next")}</voltgate-button
+      >`;
+  }
+
+  private renderBackFoot() {
+    return html`<voltgate-button data-testid="leave-back" @click=${this.leaveBack}
+      >${this.ctx.t("evcc-import.back.leave")}</voltgate-button
+    >`;
+  }
+
+  private select(step: number): void {
+    this.selected = Math.min(STEP_COUNT, Math.max(1, step));
+    this.show(false);
+  }
+
+  /** Neuer Inhalt: Liste schließen und die Überschrift fokussieren (sie rückt damit ins Bild) */
+  private show(back: boolean): void {
+    this.back = back;
+    this.listOpen = false;
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector<HTMLElement>('[data-testid="step-title"]')?.focus(),
+    );
+  }
+
+  private readonly onSelect = (event: CustomEvent<number>): void => this.select(event.detail);
+
+  private readonly onBack = (): void => this.show(true);
+
+  /** Nach dem Rückweg beginnt der Umstieg wieder beim ersten offenen Schritt */
+  private readonly leaveBack = (): void => {
+    if (this.core) this.select(currentStep(stepsOf(this.factsOf(this.core))));
   };
 
-  private readonly onMappingChange = (event: CustomEvent<MappingChange>): void => {
-    const { source, target } = event.detail;
-    this.mapping = { ...this.effectiveMapping, [source]: target };
-    this.preview = null;
+  private readonly onHistory = (event: CustomEvent<ImportState>): void => {
+    this.importedAt = event.detail.importedAt;
   };
-
-  /** Zustand holen; mit `after` wartet der Worker bis zu einer Änderung (höchstens 2 s) */
-  private async load(after?: number): Promise<void> {
-    const query = after === undefined ? "" : `?after=${after}`;
-    this.apply(await this.ctx.api<ImportState>(`state${query}`));
-  }
-
-  /** Neue Quellen (andere Datei): Zuordnung wieder nach Vorschlägen, Vorschau verwerfen */
-  private apply(next: ImportState): void {
-    if (JSON.stringify(next.sources) !== JSON.stringify(this.state?.sources ?? [])) {
-      this.mapping = null;
-      this.preview = null;
-    }
-    this.state = next;
-  }
-
-  /** Solange importiert wird, auf Änderungen warten */
-  private async follow(): Promise<void> {
-    if (this.following) return;
-    this.following = true;
-    try {
-      while (this.isConnected && this.state?.phase === "importing")
-        await this.load(this.state.version);
-    } finally {
-      this.following = false;
-    }
-  }
-
-  /** Datei hochladen und warten, bis der Worker sie geprüft hat */
-  private async upload(file: File): Promise<void> {
-    const version = this.state?.version ?? -1;
-    const path = `/api/v1/addons/${this.ctx.addon.id}/uploads?name=evcc.db`;
-    await this.ctx.api(path, { method: "POST", upload: file });
-    while (this.isConnected && (this.state?.version ?? -1) <= version) await this.load(version);
-  }
-
-  private async loadPreview(): Promise<void> {
-    const body = { mapping: this.effectiveMapping };
-    this.preview = await this.ctx.api<Preview>("preview", { method: "POST", body });
-  }
-
-  private async startImport(): Promise<void> {
-    const body = { mapping: this.effectiveMapping };
-    this.apply(await this.ctx.api<ImportState>("import", { method: "POST", body }));
-    void this.guard(() => this.follow());
-  }
-
-  private async discard(): Promise<void> {
-    this.apply(await this.ctx.api<ImportState>("file", { method: "DELETE" }));
-  }
-
-  /** Aktion aus einem Bedienelement: Schaltflächen sperren, Fehler anzeigen */
-  private async run(action: () => Promise<void>): Promise<void> {
-    this.busy = true;
-    try {
-      await this.guard(action);
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  /** Grenze für Fehler der Seite: als Text anzeigen */
-  private async guard(action: () => Promise<void>): Promise<void> {
-    this.error = "";
-    try {
-      await action();
-    } catch (err) {
-      this.error = apiErrorText(this.ctx.t, err);
-    }
-  }
 }
 
 customElements.define("evcc-import-page", ImportPage);

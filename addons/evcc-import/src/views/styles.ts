@@ -1,4 +1,4 @@
-// Stile der Import-Seite (nur Theme-Tokens)
+// Gemeinsame Stile der Seite und des Imports (nur Theme-Tokens)
 import { css } from "lit";
 
 export const importStyles = css`
@@ -10,15 +10,31 @@ export const importStyles = css`
     display: grid;
     gap: var(--voltgate-space-3);
   }
+  [hidden] {
+    display: none !important;
+  }
   p {
     margin: 0 0 var(--voltgate-space-2);
   }
-  pre {
-    margin: 0 0 var(--voltgate-space-2);
-    padding: var(--voltgate-space-2) var(--voltgate-space-3);
-    overflow-x: auto;
-    border-radius: var(--voltgate-radius-md);
-    background: var(--voltgate-color-surface-alt, var(--voltgate-color-border));
+  h3 {
+    margin: 0;
+    font-size: var(--voltgate-font-size-card-title);
+  }
+  .stack > p {
+    margin: 0;
+  }
+  .steps {
+    display: grid;
+    gap: var(--voltgate-space-2);
+    margin: 0;
+    padding-left: var(--voltgate-space-4);
+  }
+  summary {
+    color: var(--voltgate-color-primary);
+    cursor: pointer;
+  }
+  details[open] summary {
+    margin-bottom: var(--voltgate-space-2);
   }
   .hint {
     color: var(--voltgate-color-muted);

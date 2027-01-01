@@ -21,7 +21,7 @@
       "module": "views/import.js",
       "element": "evcc-import-page",
       "label": "evcc-import.nav",
-      "icon": "chart",
+      "icon": "arrow-r",
       "order": 90
     }
   ]

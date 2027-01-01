@@ -1,26 +1,226 @@
 {
-  "name": "evcc-Import",
-  "description": "Übernimmt Verlauf (Viertelstunden und Tage) und Ladevorgänge aus einer evcc.db",
-  "nav": "evcc-Import",
-  "guide": {
-    "text": "Wechselst du ganz von evcc zu voltgate? Schritt für Schritt mit Schattenbetrieb:",
-    "link": "Checkliste für den Umstieg"
+  "name": "Umstieg von evcc",
+  "description": "Führt Schritt für Schritt von evcc zu voltgate und übernimmt Verlauf und Ladevorgänge",
+  "nav": "Umstieg von evcc",
+  "subtitle": "Schritt für Schritt zu voltgate, mit Rückweg bis zum Schluss",
+  "noAdmin": "Den Umstieg richtet ein Admin ein. Melde dich mit einem Admin-Konto an.",
+  "reload": "Erneut laden",
+  "previous": "Zurück",
+  "next": "Nächster Schritt",
+  "position": "Schritt {n} von {total}",
+  "controller": {
+    "evcc": "evcc regelt, voltgate beobachtet",
+    "nobody": "Gerade regelt niemand",
+    "voltgate": "voltgate regelt"
   },
-  "intro": "Übernimmt den Verlauf und die Ladevorgänge aus evcc. Kopiere zuerst die Datenbank von deinem Raspberry Pi auf diesen Rechner:",
-  "scpHint": "„pi“ durch Benutzer und Adresse des Pi ersetzen. Bei Docker liegt die Datei im Datenverzeichnis des Containers. evcc darf dabei weiterlaufen.",
+  "warning": {
+    "text": "voltgate regelt, aber du hast noch nicht bestätigt, dass evcc gestoppt ist. Zwei Systeme dürfen nie dieselben Geräte steuern.",
+    "button": "Zu Schritt 5"
+  },
+  "list": {
+    "label": "Schritte des Umstiegs",
+    "guide": "Ausführliche Anleitung",
+    "open": "Alle Schritte",
+    "close": "Schließen"
+  },
+  "group": {
+    "prepare": "Vorbereiten",
+    "compare": "Vergleichen",
+    "switch": "Umstellen",
+    "finish": "Abschließen"
+  },
+  "step": {
+    "1": "voltgate einrichten",
+    "2": "Tibber Pulse umstellen",
+    "3": "Entscheidungen vergleichen",
+    "4": "Historie übernehmen",
+    "5": "evcc sichern und stoppen",
+    "6": "Schattenbetrieb beenden",
+    "7": "Port 80 übernehmen",
+    "8": "24 Stunden beobachten",
+    "9": "evcc entfernen"
+  },
+  "state": {
+    "done": "erledigt",
+    "open": "offen",
+    "locked": "gesperrt",
+    "optional": "freiwillig"
+  },
+  "info": {
+    "setupDone": "Anlage vollständig",
+    "setupOpen": "Es fehlt noch etwas",
+    "pulseNone": "Nicht nötig, kein Tibber Pulse",
+    "pulseCloud": "Läuft noch über die Cloud",
+    "pulseUnknown": "Nicht prüfbar",
+    "pulseBridge": "Läuft über die Bridge",
+    "compareOver": "Abgeschlossen",
+    "compareDone": "{days} Tage verglichen",
+    "compareDays": "{days} von {total} Tagen",
+    "optional": "Freiwillig",
+    "historyDone": "Übernommen am {date}",
+    "confirmed": "Von dir bestätigt",
+    "stopOpen": "Danach regelt kurz niemand",
+    "liveDone": "voltgate regelt",
+    "liveOpen": "Bereit zum Umstellen",
+    "liveLocked": "Erst evcc stoppen",
+    "finished": "Erledigt",
+    "observeLocked": "Nach dem Umstellen",
+    "observeRunning": "Läuft",
+    "observeSince": "Seit {time}",
+    "removeDone": "evcc ist entfernt",
+    "removeLater": "Frühestens nach vier Wochen",
+    "removeFrom": "Ab {date}"
+  },
+  "copy": {
+    "button": "Kopieren",
+    "copied": "Kopiert",
+    "failed": "Kopieren nicht möglich, bitte markieren"
+  },
+  "setup": {
+    "location": "Standort und Zeitzone: {timezone}",
+    "noLocation": "Standort: fehlt noch (Zeitzone {timezone})",
+    "grid": "Netzanschluss: {names}",
+    "consumers": "Verbraucher: {names}",
+    "strategies": "Strategien: {names}",
+    "missing": {
+      "grid": "fehlt noch",
+      "consumers": "fehlen noch",
+      "strategies": "keine aktiv"
+    },
+    "names": "Nenn die Verbraucher wie die Ladepunkte in evcc, zum Beispiel „Garage“. Dann ordnet Schritt 4 den Verlauf von selbst zu.",
+    "domain": "Rufst du evcc über eine eigene Domain auf, trag sie in den Einstellungen unter „Eigene Domain“ ein.",
+    "openLocation": "Standort festlegen",
+    "addDevice": "Gerät hinzufügen",
+    "openStrategies": "Strategien ansehen",
+    "openSettings": "Einstellungen öffnen"
+  },
+  "pulse": {
+    "none": "Nicht nötig: In voltgate ist kein Tibber Pulse eingerichtet.",
+    "bridge": "{name}: läuft über die Bridge",
+    "cloud": "{name}: läuft über die Cloud. Stell die Verbindung auf die Bridge um.",
+    "unknown": "{name}: nicht prüfbar. Sieh beim Gerät nach, ob die Verbindung über die Bridge läuft.",
+    "why": "Die Cloud von Tibber lässt nur wenige Verbindungen gleichzeitig zu. Über die Bridge liest voltgate den Zähler direkt im Hausnetz, und evcc kann weiterlaufen.",
+    "open": "{name} öffnen"
+  },
+  "compare": {
+    "over": "Der Schattenbetrieb ist beendet, voltgate regelt. Die Entscheidungen kannst du weiterhin ansehen.",
+    "days": "{days} von {total} Tagen verglichen",
+    "since": "Schattenbetrieb seit {date}",
+    "text": "evcc regelt weiter, voltgate entscheidet mit, schaltet aber nichts. Vergleich eine Woche lang, ob voltgate so entscheidet, wie du es erwartest:",
+    "charger": "Wallbox: Beginn und Ende der Ladung, Strom und Phasen",
+    "plugs": "Steckdosen: Wann schaltet voltgate ein und aus?",
+    "battery": "Batterie: Wann hält sie, und wann lädt sie aus dem Netz?",
+    "open": "Entscheidungen ansehen",
+    "log": "Ausführliches Log für 7 Tage",
+    "logOn": "Ausführliches Log ist an",
+    "logUntil": "Ausführliches Log läuft bis {date}"
+  },
+  "install": {
+    "label": "Wie läuft evcc bei dir?",
+    "package": "Paket (apt)",
+    "docker": "Docker",
+    "homeassistant": "Home Assistant"
+  },
+  "stop": {
+    "database": "Lade in evcc vor dem Stoppen unter „Sichern & Wiederherstellen“ eine Sicherung herunter und bewahre sie auf.",
+    "where": "Führe das auf dem Gerät aus, auf dem evcc läuft.",
+    "nobody": "Ab dann regelt niemand, bis du in Schritt 6 umstellst. Am besten lädt gerade kein Auto.",
+    "backup": "Konfiguration sichern",
+    "stop": "evcc stoppen und den Autostart ausschalten",
+    "stopAddons": "evcc-addons stoppen, falls installiert",
+    "container": "Heißt dein Container anders, ersetze „evcc“ durch seinen Namen. „docker ps“ zeigt ihn. Ohne evcc.yaml im Container entfällt die erste Zeile.",
+    "ha": {
+      "backup": "Sichere deine evcc.yaml, falls du eine benutzt.",
+      "stop": "Öffne in Home Assistant das Add-on evcc und wähle „Stoppen“.",
+      "boot": "Schalte dort „Beim Booten starten“ und „Watchdog“ aus."
+    },
+    "confirm": "evcc ist gestoppt und gesichert"
+  },
+  "live": {
+    "text": "voltgate übernimmt die Regelung und schaltet ab dann deine Geräte selbst.",
+    "early": "Erst {days} von {total} Tagen verglichen. Du kannst trotzdem schon umstellen.",
+    "button": "Schattenbetrieb beenden",
+    "running": "voltgate regelt",
+    "since": "voltgate regelt seit {time}",
+    "locked": "Bestätige zuerst in Schritt 5, dass evcc gestoppt ist. Zwei Systeme dürfen nie dieselben Geräte steuern.",
+    "toStop": "Zu Schritt 5",
+    "ask": "Soll voltgate jetzt regeln?",
+    "askText": "voltgate schaltet ab jetzt deine Wallbox, Steckdosen und Batterie. evcc muss gestoppt sein.",
+    "cancel": "Abbrechen"
+  },
+  "finish": {
+    "locked": "Dieser Schritt ist dran, sobald voltgate regelt."
+  },
+  "port": {
+    "text": "Mit Port 80 erreichst du voltgate ohne Portnummer in der Adresse. Das ist freiwillig: Für die Regelung ist der Port egal.",
+    "config": "In /etc/voltgate/config.json ändern",
+    "restart": "voltgate neu starten",
+    "address": "Danach ist diese Seite unter der bisherigen Adresse nicht mehr erreichbar. Ruf voltgate ohne Portnummer auf.",
+    "done": "Erledigt",
+    "finish": "Erledigt",
+    "skip": "Überspringen"
+  },
+  "observe": {
+    "text": "Sieh in den ersten 24 Stunden ab und zu nach:",
+    "sun": "Starten Wallbox und Steckdosen bei genug Sonne, und stoppen sie wieder?",
+    "battery": "Lädt und entlädt die Batterie wie erwartet?",
+    "price": "Laufen die Geräte mit Preisgrenze oder Ladeplan zur richtigen Zeit?",
+    "meter": "Passen Netz, PV und Hausverbrauch zu deinen Zählern?",
+    "notify": "Mit dem Addon für Benachrichtigungen erfährst du, wenn ein Gerät ausfällt.",
+    "setupNotify": "Benachrichtigungen einrichten",
+    "done": "Alles in Ordnung, von dir bestätigt",
+    "finish": "Alles in Ordnung",
+    "remaining": "Noch etwa {hours} h",
+    "over": "Die 24 Stunden sind um."
+  },
+  "remove": {
+    "text": "Lass evcc nach dem Umstellen noch vier Wochen installiert. So kommst du jederzeit zurück.",
+    "textUntil": "Lass evcc noch bis zum {date} installiert. So kommst du jederzeit zurück.",
+    "command": "evcc entfernen",
+    "ha": "Öffne in Home Assistant das Add-on evcc und wähle „Deinstallieren“.",
+    "finish": "evcc ist entfernt",
+    "complete": "Der Umstieg ist abgeschlossen.",
+    "uninstall": "Dieses Addon brauchst du nicht mehr, du kannst es unter „Addons“ entfernen. Der übernommene Verlauf bleibt."
+  },
+  "back": {
+    "title": "Zurück zu evcc",
+    "text": "Du kannst jederzeit zurück, solange evcc noch installiert ist. Die Reihenfolge ist wichtig: Erst hört voltgate auf zu schalten, dann startet evcc.",
+    "first": "1. Schattenbetrieb einschalten",
+    "running": "Der Schattenbetrieb läuft, voltgate schaltet nichts.",
+    "shadow": "Schattenbetrieb einschalten",
+    "resetButton": "Haken zurücksetzen",
+    "reset": "Die Haken ab Schritt 5 werden dabei zurückgesetzt. Übernommener Verlauf bleibt.",
+    "second": "2. evcc starten",
+    "start": "evcc starten und den Autostart einschalten",
+    "ha": "Starte in Home Assistant das Add-on evcc und schalte „Beim Booten starten“ wieder ein.",
+    "port": "evcc ist danach wieder unter Port 7070 erreichbar.",
+    "third": "3. Falls du evcc-addons nutzt",
+    "addons": "evcc-addons braucht Port 80. Stell voltgate zuerst auf Port 8080, wenn es auf Port 80 läuft:",
+    "startAddons": "Danach evcc-addons starten",
+    "address": "voltgate erreichst du dann mit „:8080“ am Ende der Adresse.",
+    "leave": "Zurück zu den Schritten"
+  },
+  "backup": {
+    "open": "Öffne in evcc die Konfiguration und dort „Sichern & Wiederherstellen“.",
+    "download": "Wähle „Sicherung herunterladen“, ohne Verschlüsselung. evcc darf weiterlaufen.",
+    "upload": "Lade die Datei hier hoch.",
+    "privacy": "Die Datei enthält auch Zugangsdaten deiner Geräte. voltgate liest nur Verlauf und Ladevorgänge und löscht die Datei nach dem Import."
+  },
+  "terminal": {
+    "title": "Lieber per Terminal?",
+    "text": "Stoppe evcc zuerst, sonst fehlen in der Kopie die neuesten Einträge. Hol die Datenbank danach auf diesen Rechner und lade sie hier hoch:",
+    "hint": "„pi“ durch Benutzer und Adresse des Pi ersetzen. Bei Docker liegt die Datei im Datenverzeichnis des Containers.",
+    "command": "Datenbank kopieren"
+  },
   "upload": {
-    "title": "Datenbank hochladen",
-    "label": "evcc.db auswählen",
-    "button": "Hochladen",
+    "label": "Sicherung auswählen",
     "running": "Wird hochgeladen …",
     "file": "Datei: {name} ({size} MB)",
-    "discard": "Datei verwerfen"
+    "discard": "Andere Datei"
   },
   "mapping": {
     "title": "Zuordnung",
-    "hint": "Vorschläge nach Namen. Ladepunkte und Verbraucher aus evcc einem Verbraucher der Anlage zuordnen; mehrere PV-Anlagen fließen zusammen in „PV“.",
-    "source": "evcc",
-    "target": "voltgate",
+    "hint": "Vorschläge nach Namen. Ladepunkte und Verbraucher aus evcc einem Verbraucher der Anlage zuordnen; mehrere PV-Anlagen fließen zusammen in „PV“. Prüfe sie vor dem ersten Import: Was übernommen ist, ändert ein späterer Import nicht mehr.",
     "skip": "Nicht übernehmen",
     "slots": "{count} Viertelstunden",
     "sessions": "{count} Ladevorgänge",
@@ -42,7 +242,7 @@
     "days": "Tage",
     "energy": "Energie [kWh]",
     "sessions": "{count} Ladevorgänge mit {energy} kWh",
-    "note": "Vorhandene Werte in voltgate bleiben erhalten; doppelte Zeilen werden übersprungen."
+    "note": "Vorhandene Werte in voltgate bleiben erhalten; doppelte Zeilen werden übersprungen. Angefangene Tage ergänzt der Import."
   },
   "import": {
     "button": "Importieren",
@@ -54,9 +254,12 @@
     "days": "Tage: {written} übernommen, {skipped} schon vorhanden",
     "sessions": "Ladevorgänge: {written} übernommen, {skipped} schon vorhanden, {incomplete} ohne Ende übersprungen",
     "finished": "Abgeschlossen: {time}",
-    "history": "Zur Historie"
+    "history": "Zur Historie",
+    "again": "Erneut übernehmen",
+    "running": "Noch nicht beendet: {count}. Lade nach dem Ladevorgang eine neue Sicherung hoch, dann wird er vollständig übernommen."
   },
   "error": {
+    "encrypted": "Die Sicherung ist verschlüsselt. Lade sie in evcc noch einmal ohne Verschlüsselung herunter und dann hier hoch.",
     "notSqlite": "Die Datei ist keine SQLite-Datenbank. Bitte die evcc.db hochladen.",
     "oldSchema": "Die evcc.db stammt von einer älteren evcc-Version mit anderem Format. Bitte evcc aktualisieren und die Datei danach erneut kopieren.",
     "schema": "Unbekanntes Schema der evcc.db, es fehlt: {missing}. Unterstützt wird das Format von evcc 0.321.",

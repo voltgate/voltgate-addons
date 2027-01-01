@@ -71,6 +71,8 @@ const SESSIONS = [
   ["2026-03-02 09:30:00+01:00", "0001-01-01 00:00:00+00:00", "Garage", 11.0, 7_200e9, 25.5, null],
   // Carport: Ladepunkt ohne Metrik-Entity
   ["2026-03-02 18:00:00+01:00", "2026-03-02 19:30:00+01:00", "Carport", 4.5, 5_400e9, null, 1.35],
+  // Garage: lief bei der Sicherung noch, wird nicht übernommen
+  ["2026-03-02 20:00:00+01:00", null, "Garage", 3.0, 1_800e9, 0, null],
 ];
 
 function insertEntities(db) {

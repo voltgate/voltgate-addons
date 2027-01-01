@@ -1,26 +1,226 @@
 {
-  "name": "evcc import",
-  "description": "Imports history (quarter hours and days) and charging sessions from an evcc.db",
-  "nav": "evcc import",
-  "guide": {
-    "text": "Moving from evcc to voltgate completely? Step by step with shadow mode:",
-    "link": "Checklist for the switch"
+  "name": "Switch from evcc",
+  "description": "Guides you step by step from evcc to voltgate and imports history and charging sessions",
+  "nav": "Switch from evcc",
+  "subtitle": "Step by step to voltgate, with a way back until the end",
+  "noAdmin": "Only an admin can carry out the switch. Sign in with an admin account.",
+  "reload": "Reload",
+  "previous": "Back",
+  "next": "Next step",
+  "position": "Step {n} of {total}",
+  "controller": {
+    "evcc": "evcc is in control, voltgate is watching",
+    "nobody": "Nothing is in control right now",
+    "voltgate": "voltgate is in control"
   },
-  "intro": "Imports history and charging sessions from evcc. First copy the database from your Raspberry Pi to this computer:",
-  "scpHint": "Replace “pi” with the user and address of the Pi. With Docker the file is in the container's data directory. evcc may keep running.",
+  "warning": {
+    "text": "voltgate is in control, but you have not confirmed yet that evcc is stopped. Two systems must never control the same devices.",
+    "button": "Go to step 5"
+  },
+  "list": {
+    "label": "Steps of the switch",
+    "guide": "Detailed guide",
+    "open": "All steps",
+    "close": "Close"
+  },
+  "group": {
+    "prepare": "Prepare",
+    "compare": "Compare",
+    "switch": "Switch over",
+    "finish": "Finish"
+  },
+  "step": {
+    "1": "Set up voltgate",
+    "2": "Switch over Tibber Pulse",
+    "3": "Compare decisions",
+    "4": "Import history",
+    "5": "Back up and stop evcc",
+    "6": "End shadow mode",
+    "7": "Take over port 80",
+    "8": "Watch for 24 hours",
+    "9": "Remove evcc"
+  },
+  "state": {
+    "done": "done",
+    "open": "open",
+    "locked": "locked",
+    "optional": "optional"
+  },
+  "info": {
+    "setupDone": "Setup complete",
+    "setupOpen": "Something is still missing",
+    "pulseNone": "Not needed, no Tibber Pulse",
+    "pulseCloud": "Still uses the cloud",
+    "pulseUnknown": "Cannot be checked",
+    "pulseBridge": "Uses the bridge",
+    "compareOver": "Finished",
+    "compareDone": "{days} days compared",
+    "compareDays": "{days} of {total} days",
+    "optional": "Optional",
+    "historyDone": "Imported on {date}",
+    "confirmed": "Confirmed by you",
+    "stopOpen": "Nothing is in control for a moment",
+    "liveDone": "voltgate is in control",
+    "liveOpen": "Ready to switch over",
+    "liveLocked": "Stop evcc first",
+    "finished": "Done",
+    "observeLocked": "After switching over",
+    "observeRunning": "Running",
+    "observeSince": "Since {time}",
+    "removeDone": "evcc is removed",
+    "removeLater": "After four weeks at the earliest",
+    "removeFrom": "From {date}"
+  },
+  "copy": {
+    "button": "Copy",
+    "copied": "Copied",
+    "failed": "Copying failed, please select the text"
+  },
+  "setup": {
+    "location": "Location and time zone: {timezone}",
+    "noLocation": "Location: still missing (time zone {timezone})",
+    "grid": "Grid connection: {names}",
+    "consumers": "Consumers: {names}",
+    "strategies": "Strategies: {names}",
+    "missing": {
+      "grid": "still missing",
+      "consumers": "still missing",
+      "strategies": "none active"
+    },
+    "names": "Name the consumers like the loadpoints in evcc, for example “Garage”. Step 4 then maps the history on its own.",
+    "domain": "If you open evcc through your own domain, add it in the settings under “Custom domain”.",
+    "openLocation": "Set location",
+    "addDevice": "Add device",
+    "openStrategies": "View strategies",
+    "openSettings": "Open settings"
+  },
+  "pulse": {
+    "none": "Not needed: no Tibber Pulse is set up in voltgate.",
+    "bridge": "{name}: uses the bridge",
+    "cloud": "{name}: uses the cloud. Switch the connection to the bridge.",
+    "unknown": "{name}: cannot be checked. Look at the device to see whether the connection uses the bridge.",
+    "why": "The Tibber cloud only allows a few connections at the same time. Through the bridge, voltgate reads the meter directly in your home network and evcc can keep running.",
+    "open": "Open {name}"
+  },
+  "compare": {
+    "over": "Shadow mode has ended, voltgate is in control. You can still look at the decisions.",
+    "days": "{days} of {total} days compared",
+    "since": "Shadow mode since {date}",
+    "text": "evcc stays in control. voltgate decides alongside but does not switch anything. Check for a week whether voltgate decides the way you expect:",
+    "charger": "Charger: start and end of charging, current and phases",
+    "plugs": "Plugs: when does voltgate switch on and off?",
+    "battery": "Battery: when does it hold, and when does it charge from the grid?",
+    "open": "View decisions",
+    "log": "Detailed log for 7 days",
+    "logOn": "Detailed log is on",
+    "logUntil": "Detailed log runs until {date}"
+  },
+  "install": {
+    "label": "How do you run evcc?",
+    "package": "Package (apt)",
+    "docker": "Docker",
+    "homeassistant": "Home Assistant"
+  },
+  "stop": {
+    "database": "Before stopping evcc, download a backup there under “Backup & Restore” and keep it.",
+    "where": "Run this on the device evcc runs on.",
+    "nobody": "From then on nothing is in control until you switch over in step 6. Ideally no car is charging right now.",
+    "backup": "Back up the configuration",
+    "stop": "Stop evcc and turn off autostart",
+    "stopAddons": "Stop evcc-addons, if installed",
+    "container": "If your container has another name, replace “evcc” with it. “docker ps” shows the name. Without an evcc.yaml in the container, skip the first line.",
+    "ha": {
+      "backup": "Back up your evcc.yaml if you use one.",
+      "stop": "Open the evcc add-on in Home Assistant and choose “Stop”.",
+      "boot": "Turn off “Start on boot” and “Watchdog” there."
+    },
+    "confirm": "evcc is stopped and backed up"
+  },
+  "live": {
+    "text": "voltgate takes over control and switches your devices itself from then on.",
+    "early": "Only {days} of {total} days compared. You can still switch over now.",
+    "button": "End shadow mode",
+    "running": "voltgate is in control",
+    "since": "voltgate has been in control since {time}",
+    "locked": "First confirm in step 5 that evcc is stopped. Two systems must never control the same devices.",
+    "toStop": "Go to step 5",
+    "ask": "Should voltgate take control now?",
+    "askText": "From now on voltgate switches your charger, plugs and battery. evcc must be stopped.",
+    "cancel": "Cancel"
+  },
+  "finish": {
+    "locked": "This step comes up once voltgate is in control."
+  },
+  "port": {
+    "text": "With port 80 you reach voltgate without a port number in the address. This is optional: the port does not matter for control.",
+    "config": "Change in /etc/voltgate/config.json",
+    "restart": "Restart voltgate",
+    "address": "After that, this page is no longer available at the old address. Open voltgate without a port number.",
+    "done": "Done",
+    "finish": "Done",
+    "skip": "Skip"
+  },
+  "observe": {
+    "text": "Have a look now and then during the first 24 hours:",
+    "sun": "Do the charger and plugs start when there is enough sun, and stop again?",
+    "battery": "Does the battery charge and discharge as expected?",
+    "price": "Do devices with a price limit or charging plan run at the right time?",
+    "meter": "Do grid, PV and home consumption match your meters?",
+    "notify": "With the notification addon you are told when a device fails.",
+    "setupNotify": "Set up notifications",
+    "done": "Everything is fine, confirmed by you",
+    "finish": "Everything is fine",
+    "remaining": "About {hours} h left",
+    "over": "The 24 hours are over."
+  },
+  "remove": {
+    "text": "Keep evcc installed for four more weeks after switching over. That way you can go back at any time.",
+    "textUntil": "Keep evcc installed until {date}. That way you can go back at any time.",
+    "command": "Remove evcc",
+    "ha": "Open the evcc add-on in Home Assistant and choose “Uninstall”.",
+    "finish": "evcc is removed",
+    "complete": "The switch is complete.",
+    "uninstall": "You no longer need this addon and can remove it under “Addons”. The imported history stays."
+  },
+  "back": {
+    "title": "Back to evcc",
+    "text": "You can go back at any time as long as evcc is still installed. The order matters: first voltgate stops switching, then evcc starts.",
+    "first": "1. Turn on shadow mode",
+    "running": "Shadow mode is on, voltgate does not switch anything.",
+    "shadow": "Turn on shadow mode",
+    "resetButton": "Reset check marks",
+    "reset": "This resets the check marks from step 5 on. Imported history stays.",
+    "second": "2. Start evcc",
+    "start": "Start evcc and turn on autostart",
+    "ha": "Start the evcc add-on in Home Assistant and turn “Start on boot” back on.",
+    "port": "evcc is then available on port 7070 again.",
+    "third": "3. If you use evcc-addons",
+    "addons": "evcc-addons needs port 80. If voltgate runs on port 80, move it to port 8080 first:",
+    "startAddons": "Then start evcc-addons",
+    "address": "You then reach voltgate with “:8080” at the end of the address.",
+    "leave": "Back to the steps"
+  },
+  "backup": {
+    "open": "In evcc, open the configuration and then “Backup & Restore”.",
+    "download": "Choose “Download backup”, without encryption. evcc may keep running.",
+    "upload": "Upload the file here.",
+    "privacy": "The file also contains credentials of your devices. voltgate only reads history and charging sessions and deletes the file after the import."
+  },
+  "terminal": {
+    "title": "Prefer the terminal?",
+    "text": "Stop evcc first, otherwise the copy misses the latest entries. Then copy the database to this computer and upload it here:",
+    "hint": "Replace “pi” with the user and address of the Pi. With Docker the file is in the container's data directory.",
+    "command": "Copy the database"
+  },
   "upload": {
-    "title": "Upload database",
-    "label": "Choose evcc.db",
-    "button": "Upload",
+    "label": "Choose backup",
     "running": "Uploading …",
     "file": "File: {name} ({size} MB)",
-    "discard": "Discard file"
+    "discard": "Other file"
   },
   "mapping": {
     "title": "Mapping",
-    "hint": "Suggested by name. Map evcc loadpoints and consumers to a consumer of the site; several PV systems are combined into “PV”.",
-    "source": "evcc",
-    "target": "voltgate",
+    "hint": "Suggested by name. Map evcc loadpoints and consumers to a consumer of the site; several PV systems are combined into “PV”. Check it before the first import: a later import does not change what has been imported.",
     "skip": "Do not import",
     "slots": "{count} quarter hours",
     "sessions": "{count} charging sessions",
@@ -42,7 +242,7 @@
     "days": "Days",
     "energy": "Energy [kWh]",
     "sessions": "{count} charging sessions with {energy} kWh",
-    "note": "Existing values in voltgate are kept; duplicate rows are skipped."
+    "note": "Existing values in voltgate are kept; duplicate rows are skipped. The import completes days that voltgate only recorded in part."
   },
   "import": {
     "button": "Import",
@@ -54,9 +254,12 @@
     "days": "Days: {written} imported, {skipped} already present",
     "sessions": "Charging sessions: {written} imported, {skipped} already present, {incomplete} without end skipped",
     "finished": "Finished: {time}",
-    "history": "Open history"
+    "history": "Open history",
+    "again": "Import again",
+    "running": "Not finished yet: {count}. Upload a new backup after charging has ended to import it completely."
   },
   "error": {
+    "encrypted": "The backup is encrypted. Download it again in evcc without encryption and upload it here.",
     "notSqlite": "The file is not an SQLite database. Please upload the evcc.db.",
     "oldSchema": "The evcc.db comes from an older evcc version with a different format. Please update evcc and copy the file again afterwards.",
     "schema": "Unknown evcc.db schema, missing: {missing}. Supported is the format of evcc 0.321.",

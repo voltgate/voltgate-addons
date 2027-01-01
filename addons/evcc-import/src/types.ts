@@ -1,4 +1,5 @@
-// Gemeinsame Typen von Worker und Seite: Quellen aus der evcc.db, Zuordnung, Vorschau, Bericht
+// Gemeinsame Typen von Worker und Seite: Quellen aus der evcc.db, Zuordnung, Vorschau, Bericht und
+// Fortschritt des Umstiegs
 import type { Reason } from "@voltgate/sdk/schema";
 
 /** Ziel in voltgate: feste Messreihe der Anlage oder ein Verbraucher-Knoten */
@@ -52,8 +53,11 @@ export interface Counts {
 export interface Report {
   quarters: Counts;
   days: Counts;
-  /** `incomplete`: ohne Beginn oder Ende (nicht übernommen) */
-  sessions: Counts & { incomplete: number };
+  /**
+   * `incomplete`: ohne Beginn oder Ende, `running`: lief bei der Sicherung noch (beide nicht
+   * übernommen; `running` fehlt in Berichten bis 1.0.4)
+   */
+  sessions: Counts & { incomplete: number; running?: number };
   finishedAt: number;
 }
 
@@ -68,4 +72,25 @@ export interface ImportState {
   error: Reason | null;
   progress: { done: number; total: number } | null;
   report: Report | null;
+  /** Ende des letzten erfolgreichen Imports [ms]; bleibt bei einer neuen Datei und beim Verwerfen */
+  importedAt: number | null;
+}
+
+/** Wie evcc installiert ist; danach richten sich die Befehle */
+export const INSTALLS = ["package", "docker", "homeassistant"] as const;
+export type Install = (typeof INSTALLS)[number];
+
+/** Schritte, die nur der Nutzer bestätigen kann */
+export const CONFIRMATIONS = ["stopped", "port", "observed", "removed"] as const;
+export type Confirmation = (typeof CONFIRMATIONS)[number];
+
+export interface Progress {
+  install: Install;
+  /** Zeitpunkt der Bestätigung [ms] */
+  confirmed: Partial<Record<Confirmation, number>>;
+}
+
+/** `GET progress`: dazu die Zeit der Core-Uhr, denn die Seite hat keine eigene */
+export interface ProgressInfo extends Progress {
+  now: number;
 }

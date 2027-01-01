@@ -1,5 +1,6 @@
 // Ablauf des Imports: Upload annehmen und prüfen, Vorschau, Import im Hintergrund mit Fortschritt,
-// Bericht. Datei und Bericht stehen im KV und überstehen einen Neustart des Addons.
+// Bericht. Datei, Bericht und Zeitpunkt des letzten Imports stehen im KV und überstehen einen Neustart
+// des Addons. Nach einem erfolgreichen Import wird die Datei gelöscht, denn sie enthält Zugangsdaten.
 import { HttpError, type AddonContext, type UploadedFile } from "@voltgate/sdk/worker";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -12,31 +13,49 @@ import type { ImportState, Mapping, Preview, Report } from "./types.js";
 
 const FILE_KEY = "file";
 const REPORT_KEY = "report";
+const IMPORTED_KEY = "importedAt";
+/** Dateien, die SQLite beim Öffnen einer Datenbank im WAL-Modus daneben anlegt */
+const SIDECARS = ["-wal", "-shm"];
 
 export class ImportJob {
   private state: ImportState = {
     ...{ version: 0, phase: "empty", file: null, sources: [], error: null },
-    ...{ progress: null, report: null },
+    ...{ progress: null, report: null, importedAt: null },
   };
   private path: string | null = null;
   private readonly waiters = new Set<() => void>();
 
   constructor(private readonly ctx: AddonContext) {}
 
-  /** Nach dem Start: letzte Datei erneut prüfen, letzten Bericht zeigen */
+  /** Nach dem Start: letzten Bericht zeigen (eine Datei daneben ist übrig geblieben) oder Datei prüfen */
   async restore(): Promise<void> {
     const report = await this.ctx.kv.get<Report>(REPORT_KEY);
     const file = await this.ctx.kv.get<UploadedFile>(FILE_KEY);
-    if (file && existsSync(file.path)) this.analyze(file);
-    if (report) this.update({ report, phase: this.state.phase === "ready" ? "done" : "empty" });
+    await this.restoreImportedAt(report);
+    if (report) {
+      if (file) await this.dropImported(file.path);
+      this.update({ report, phase: "done" });
+    } else if (file && existsSync(file.path)) this.analyze(file);
+  }
+
+  /** Bestand bis 1.0.4 kennt nur den Bericht: dessen Ende übernehmen, er verschwindet mit der nächsten Datei */
+  private async restoreImportedAt(report: Report | undefined): Promise<void> {
+    const stored = await this.ctx.kv.get<number>(IMPORTED_KEY);
+    const importedAt = stored ?? report?.finishedAt ?? null;
+    if (importedAt !== null && typeof stored !== "number")
+      await this.ctx.kv.set(IMPORTED_KEY, importedAt);
+    this.update({ importedAt });
   }
 
   /** Neue Datei: die vorige löschen, die neue prüfen */
   async accept(file: UploadedFile): Promise<void> {
-    if (this.state.phase === "importing") return void (await rm(file.path, { force: true }));
-    if (this.path && this.path !== file.path) await rm(this.path, { force: true });
-    await this.ctx.kv.set(FILE_KEY, file);
+    if (this.state.phase === "importing") return removeDatabase(file.path);
+    if (this.path && this.path !== file.path) await removeDatabase(this.path);
+    // Gleicher Name: Reste der vorigen Datenbank passen nicht zur neuen
+    await removeSidecars(file.path);
+    // Erst der Bericht: Datei und Bericht zusammen heißen „schon importiert“ (siehe `restore`)
     await this.ctx.kv.delete(REPORT_KEY);
+    await this.ctx.kv.set(FILE_KEY, file);
     this.analyze(file);
   }
 
@@ -69,7 +88,8 @@ export class ImportJob {
   start(mapping: Mapping): ImportState {
     const plan = this.plan(mapping);
     this.assertReady();
-    this.update({ phase: "importing", progress: { done: 0, total: 0 }, report: null });
+    const progress = { done: 0, total: 0 };
+    this.update({ phase: "importing", progress, report: null, error: null });
     this.run(plan).catch((err: unknown) => this.fail(err));
     return this.snapshot();
   }
@@ -84,8 +104,27 @@ export class ImportJob {
       }),
     );
     await this.ctx.kv.set(REPORT_KEY, report);
+    await this.ctx.kv.set(IMPORTED_KEY, report.finishedAt);
     this.ctx.logger.info("evcc import finished", { ...flatReport(report) });
-    this.update({ phase: "done", report });
+    if (this.path) await this.dropImported(this.path);
+    const importedAt = report.finishedAt;
+    this.update({ phase: "done", file: null, sources: [], report, importedAt });
+  }
+
+  /**
+   * Übernommene Datei löschen. Scheitert das, bleibt der Import gültig und der Eintrag im KV, damit der
+   * nächste Start es erneut versucht
+   */
+  private async dropImported(path: string): Promise<void> {
+    this.path = null;
+    try {
+      await removeDatabase(path);
+      await this.ctx.kv.delete(FILE_KEY);
+      this.ctx.logger.debug("evcc file removed", { reason: "imported" });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? "unknown";
+      this.ctx.logger.warn("evcc file not removed", { code });
+    }
   }
 
   private fail(err: unknown): void {
@@ -97,7 +136,7 @@ export class ImportJob {
   /** Datei und Bericht verwerfen */
   async clear(): Promise<ImportState> {
     this.assertNotImporting();
-    if (this.path) await rm(this.path, { force: true });
+    if (this.path) await removeDatabase(this.path);
     await this.ctx.kv.delete(FILE_KEY);
     await this.ctx.kv.delete(REPORT_KEY);
     this.path = null;
@@ -169,6 +208,15 @@ export class ImportJob {
       db.close();
     }
   }
+}
+
+const removeSidecars = async (path: string): Promise<void> => {
+  for (const suffix of SIDECARS) await rm(path + suffix, { force: true });
+};
+
+async function removeDatabase(path: string): Promise<void> {
+  await rm(path, { force: true });
+  await removeSidecars(path);
 }
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
