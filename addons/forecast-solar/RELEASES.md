@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.4.2 (2027-01-02)
+
 - Übersicht → PV-Prognose: Die Linie „Prognose“ ist in der Legende jetzt gestrichelt wie im Diagramm
 
 ## 1.4.1 (2026-12-29)
